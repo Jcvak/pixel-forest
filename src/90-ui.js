@@ -7,7 +7,7 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 /* ── 使用者設定（只存在這台瀏覽器） ── */
 const Prefs = {
   key: 'pixel-forest-v1',
-  def: { vol: 80, muted: false, wind_: 100, water: 100, animal: 100, lens: 288, dof: 100, shafts: 100, dust: 100, wind: 100, hold: 48, cam: true, lifted: false },
+  def: { vol: 80, muted: false, wind_: 100, water: 100, animal: 100, lens: 288, dof: 100, shafts: 100, dust: 100, wind: 100, hold: 48, cam: true, lifted: false, met: false },
   v: null,
   load() { let s = {}; try { s = JSON.parse(localStorage.getItem(this.key)) || {}; } catch {} this.v = { ...this.def }; for (const k in this.def) if (typeof s[k] === typeof this.def[k]) this.v[k] = s[k]; },
   save() { try { localStorage.setItem(this.key, JSON.stringify(this.v)); } catch {} },
@@ -48,6 +48,7 @@ const Icons = (() => {
     mute: make((d) => { speaker(d); for (let i = 0; i < 5; i++) { d.px(10 + i, 6 + i - 1, 'r'); d.px(14 - i, 6 + i - 1, 'r'); } }),
     tune: make(({ px }) => { for (const [y, x] of [[3, 9], [8, 4], [13, 10]]) { px(1, y, 'g', 14, 1); px(x, y - 1, 'w', 2, 3); px(x - 1, y, 'w', 4, 1); } }),
     full: make(({ px }) => { for (const [x, y, w, h] of [[1, 2, 5, 2], [1, 2, 2, 5], [10, 2, 5, 2], [13, 2, 2, 5], [1, 12, 5, 2], [1, 9, 2, 5], [10, 12, 5, 2], [13, 9, 2, 5]]) px(x, y, 'w', w, h); }),
+    paw: make(({ map }) => map(['....ww..ww......', '...wwwwwwww.....', '...wwwwwwww.....', '...wwwwwwww.....', '.ww.ww..ww.ww...', 'wwww......wwww..', 'wwww..ww..wwww..', '.ww..wwww..ww...', '....wwwwww......', '...wwwwwwww.....', '...wwwwwwwww....', '...gwwwwwwwg....', '....gwwggwg.....', '.....gg..g......'], 1, 1)),
     hand: make(({ map }) => map(['..ii............', '.iwwi...........', '.iwwi...........', '.iwwi...........', '.iwwiii.........', '.iwwiwwii.......', '.iwwiwwiwwi.....', 'iiwwiwwiwwiii...', 'iwiwwwwwwwiwwi..', 'iwwwwwwwwwwwwi..', 'iwwwwwwwwwwwwi..', '.iwwwwwwwwwwwi..', '..iwwwwwwwwwgi..', '..iwwwwwwwwgi...', '...iwwwwwwggi...', '...iiiiiiiii....'])),
   };
 })();
@@ -97,8 +98,8 @@ const UI = {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.tip = WEATHERS[k].name; b.setAttribute('aria-label', WEATHERS[k].name); put(b, k); b.append(document.createElement('i'));
       b.addEventListener('click', () => this.pick(k)); $('weathers').append(b); this.btn[k] = b;
     });
-    for (const [id, ic] of [['b-dice', 'dice'], ['b-sound', 'sound'], ['b-tune', 'tune'], ['b-full', 'full']]) put($(id), ic);
-    $('b-dice').addEventListener('click', () => this.shuffle()); $('b-sound').addEventListener('click', () => this.toggleSound()); $('b-tune').addEventListener('click', () => this.panel()); $('b-full').addEventListener('click', () => this.full()); $('p-close').addEventListener('click', () => this.panel(false)); $('p-reset').addEventListener('click', () => { Prefs.v = { ...Prefs.def, muted: Prefs.v.muted, lifted: Prefs.v.lifted }; this.sync(); this.changed(); });
+    for (const [id, ic] of [['b-folk', 'paw'], ['b-dice', 'dice'], ['b-sound', 'sound'], ['b-tune', 'tune'], ['b-full', 'full']]) put($(id), ic);
+    $('b-folk').addEventListener('click', () => Folk.panel()); $('b-dice').addEventListener('click', () => this.shuffle()); $('b-sound').addEventListener('click', () => this.toggleSound()); $('b-tune').addEventListener('click', () => this.panel()); $('b-full').addEventListener('click', () => this.full()); $('p-close').addEventListener('click', () => this.panel(false)); $('p-reset').addEventListener('click', () => { Prefs.v = { ...Prefs.def, muted: Prefs.v.muted, lifted: Prefs.v.lifted, met: Prefs.v.met }; this.sync(); this.changed(); });
     if (!document.fullscreenEnabled) $('b-full').hidden = true;
     new ResizeObserver(() => document.documentElement.style.setProperty('--hud', $('hud').offsetHeight + 'px')).observe($('hud'));
     // 設定欄位：data-k 對應偏好名稱
@@ -119,21 +120,24 @@ const UI = {
   async unlock() { if (Prefs.v.muted || Sound.ready) { $('hint').classList.remove('on'); return; } $('hint').classList.remove('on'); try { await Sound.start(); } catch (e) { console.warn(e); } this.soundIcon(); },
   async toggleSound() { if (!Sound.ready) { Prefs.v.muted = false; Sound.setMuted(false); await this.unlock(); } else { Prefs.v.muted = !Prefs.v.muted; Sound.setMuted(Prefs.v.muted); } this.soundIcon(); Prefs.save(); },
   soundIcon() { const on = Sound.ready && !Prefs.v.muted, b = $('b-sound'), g = b.querySelector('canvas')?.getContext('2d'); if (!g) return; g.clearRect(0, 0, 16, 16); g.drawImage(on ? Icons.sound : Icons.mute, 0, 0); b.dataset.tip = on ? '關閉聲音' : '開啟聲音'; b.setAttribute('aria-label', b.dataset.tip); b.setAttribute('aria-pressed', on); },
-  panel(open = $('panel').hidden) { $('panel').hidden = !open; $('b-tune').setAttribute('aria-expanded', open); if (open) $('p-close').focus({ preventScroll: true }); else if ($('panel').contains(document.activeElement) || document.activeElement === document.body) $('b-tune').focus({ preventScroll: true }); },
+  panel(open = $('panel').hidden) { if (open && innerWidth < 860 && !$('folk').hidden) Folk.panel(false); $('panel').hidden = !open; $('b-tune').setAttribute('aria-expanded', open); if (open) $('p-close').focus({ preventScroll: true }); else if ($('panel').contains(document.activeElement) || document.activeElement === document.body) $('b-tune').focus({ preventScroll: true }); },
   async full() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { this.toast('這個視窗不支援全螢幕'); } },
   /* 畫面下方的提示：一次只講一件事，做過就不再出現 */
   hint(s, sec) { $('hint-t').textContent = s; $('hint').classList.add('on'); this.hintT = sec; this.hintAt = 0; },
+  usedTap() { if (this.tapping) { this.tapping = false; $('hint').classList.remove('on'); this.hintT = 0; } Prefs.v.met = true; Prefs.save(); },
   usedLift() { if (this.lifting) { this.lifting = false; $('hint').classList.remove('on'); this.hintT = 0; } if (!Prefs.v.lifted) { Prefs.v.lifted = true; Prefs.save(); } },
-  toast(s, sec = 1.8) { const t = $('toast'); t.textContent = s; t.classList.add('on'); this.toastT = sec; },
-  hide(h = !this.hidden) { this.hidden = h; document.body.classList.toggle('bare', h); if (h) { this.panel(false); document.activeElement?.blur?.(); } },
+  toast(s, sec = 1.8) { const t = $('toast'); t.textContent = s.replace(/(\d) /g, '$1\u00a0'); t.classList.add('on'); this.toastT = sec; },
+  hide(h = !this.hidden) { this.hidden = h; document.body.classList.toggle('bare', h); if (h) { this.panel(false); Folk.panel(false); Play.close(); document.activeElement?.blur?.(); } },
   wake() { this.idle = 0; document.body.classList.remove('idle'); },
   tick(dt) {
-    Sign.tick(dt); if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if (this.hintT > 0 && (this.hintT -= dt) <= 0) { $('hint').classList.remove('on'); this.lifting = false; }
-    if (!Prefs.v.lifted && !this.lifting && !this.lifted && !Cam.intro && !$('hint').classList.contains('on') && (this.hintAt = (this.hintAt || 0) + dt) > 6) { this.lifted = this.lifting = true; this.hint(matchMedia('(pointer: coarse)').matches ? '往上拖曳，就能從高處俯視森林' : '往下拖曳，就能從高處俯視森林', 9); }
+    Sign.tick(dt); if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if (this.hintT > 0 && (this.hintT -= dt) <= 0) { $('hint').classList.remove('on'); this.lifting = this.tapping = false; }
+    const quiet = !Cam.intro && !Room.on && !$('hint').classList.contains('on');
+    if (!Prefs.v.met && !this.toldTap && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 2.5) { this.toldTap = this.tapping = true; this.hint('點動物可以摸摸牠、餵牠，點小屋可以進屋', 10); }
+    else if ((Prefs.v.met || this.toldTap) && !Prefs.v.lifted && !this.lifting && !this.lifted && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 6) { this.lifted = this.lifting = true; this.hint(matchMedia('(pointer: coarse)').matches ? '往上拖曳，就能從高處俯視森林' : '往下拖曳，就能從高處俯視森林', 9); }
     if (this.pend && (Weather.k > 0.3 || Weather.k >= 1)) { Sign.show(this.pend); Sound.chime({ sunset: 1, night: 1, storm: 1, fog: 2, overcast: 2, snow: 2, aurora: 1 }[this.pend] || 0); this.pend = null; }
     // 目前天氣圖示下方的進度：距離下一次隨機變化還有多久
     const b = this.btn[Weather.key]; if (b) { const k = Weather.auto ? clamp(Weather.timer / Weather.hold) : 1, w = Math.round(k * 15) * 2 + 'px'; if (b.lastChild.style.width !== w) b.lastChild.style.width = w; }
-    this.idle += dt; if (this.idle > 4.5 && $('panel').hidden && !Lift.on && !$('hud').matches(':hover') && !$('lift').matches(':hover, :focus-visible') && !$('hud').querySelector(':focus-visible')) document.body.classList.add('idle');
+    this.idle += dt; if (this.idle > 4.5 && $('panel').hidden && $('folk').hidden && !Play.who && !Lift.on && !$('hud').matches(':hover') && !$('lift').matches(':hover, :focus-visible') && !$('hud').querySelector(':focus-visible')) document.body.classList.add('idle');
   },
 };
 
@@ -145,14 +149,14 @@ const Lift = {
     const el = $('lift'), set = (e) => { const r = $('lift-c').getBoundingClientRect(), y = (e.clientY - r.top) / r.height * this.H; Cam.lift((this.bot - y) / (this.bot - this.top)); };
     el.addEventListener('pointerdown', (e) => { if (e.button) return; this.on = true; this.id = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch {} set(e); });
     el.addEventListener('pointermove', (e) => { if (this.on && e.pointerId === this.id) set(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, (e) => { if (e.pointerId === this.id) { this.on = false; this.id = null; } });
-    el.addEventListener('wheel', (e) => { if (e.ctrlKey) return; e.preventDefault(); Cam.lift((Cam.goal ?? Cam.e) - clamp(e.deltaY * (e.deltaMode ? 24 : 1), -240, 240) * 0.00115); }, { passive: false });
-    el.addEventListener('keydown', (e) => { const g = Cam.goal ?? Cam.e, v = { ArrowUp: g + 0.06, ArrowRight: g + 0.06, ArrowDown: g - 0.06, ArrowLeft: g - 0.06, PageUp: g + 0.25, PageDown: g - 0.25, Home: 0, End: 1 }[e.key]; if (v === undefined || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); Cam.lift(v); });
+    el.addEventListener('wheel', (e) => { if (e.ctrlKey) return; e.preventDefault(); Cam.lift(Cam.at - clamp(e.deltaY * (e.deltaMode ? 24 : 1), -240, 240) * 0.00115); }, { passive: false });
+    el.addEventListener('keydown', (e) => { const g = Cam.at, v = { ArrowUp: g + 0.06, ArrowRight: g + 0.06, ArrowDown: g - 0.06, ArrowLeft: g - 0.06, PageUp: g + 0.25, PageDown: g - 0.25, Home: 0, End: 1 }[e.key]; if (v === undefined || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); Cam.lift(v); });
     // 松樹的輪廓：每層枝葉往下漸寬，邊緣有鋸齒
     this.tree = []; for (let y = 8; y < 80; y++) { const k = (y - 8) / 72, q = ((y - 8) % 12) / 12, w = 1 + k * 5.2 + q * (1.4 + k * 2.6) + (hash2(y, 3, 5) - 0.5) * 1.2; this.tree.push([y, Math.max(0, Math.round(w)), q]); }
     this.tick(0);
   },
   tick(dt) {
-    const e = Cam.e, moving = Math.abs(e - this.last) > 0.0006; this.last = e; if (moving) this.t += dt; const pct = Math.round(e * 100), f = moving ? Math.floor(this.t * 9) % 2 + 1 : 0, y = Math.round(lerp(this.bot, this.top, e)), sig = y + '|' + f; if (pct !== this.pct) { this.pct = pct; const el = $('lift'); el.setAttribute('aria-valuenow', pct); el.setAttribute('aria-valuetext', pct < 12 ? '平視' : pct < 45 ? '微微俯視' : pct < 80 ? '半空俯視' : '俯視'); }
+    const e = Room.on ? Room.cam.e : Cam.e, moving = Math.abs(e - this.last) > 0.0006; this.last = e; if (moving) this.t += dt; const pct = Math.round(e * 100), f = moving ? Math.floor(this.t * 9) % 2 + 1 : 0, y = Math.round(lerp(this.bot, this.top, e)), sig = y + '|' + f; if (pct !== this.pct) { this.pct = pct; const el = $('lift'); el.setAttribute('aria-valuenow', pct); el.setAttribute('aria-valuetext', pct < 12 ? '平視' : pct < 45 ? '微微俯視' : pct < 80 ? '半空俯視' : '俯視'); }
     if (sig === this.sig) return; this.sig = sig; const g = $('lift-c').getContext('2d'), px = (x, Y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, Y, w, h); }; g.clearRect(0, 0, this.W, this.H);
     // 走過的高度是亮的，還沒到的是夜色的松影
     for (const [Y, w, q] of this.tree) { const lit = Y >= y, c = lit ? (q > 0.7 ? '#4f8a4a' : q > 0.35 ? '#6fae55' : '#8fc860') : q > 0.6 ? '#1c3a34' : '#2a4f45'; px(10 - w, Y, c, w * 2 + 1); if (lit && w > 2) px(10 - w, Y, '#3f7544', 1); if (hash2(Y, 9, 2) > 0.72) px(10, Y, lit ? '#8a6242' : '#33453a'); }

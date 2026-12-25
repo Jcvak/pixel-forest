@@ -67,7 +67,19 @@ ramp('eyeGold', '#8a5a10 #b07a18 #d29a22 #eeb82e #fdd04a #ffe070 #fff0a0 #fffad0
 ramp('beak', '#4e2a14 #7a4516 #a96519 #d58a20 #f3ad34 #fdca5c #ffe191 #fff3c9');
 ramp('nose', '#3d1a26 #5f2a37 #84414c #a85d64 #c77e80 #dda09d #eec2bb #f9e2da');
 ramp('leather', '#1b1216 #33201f #51332a #734c38 #95694a #b48a65 #d0ad88 #e8d0b1');
+// 小屋
+ramp('coat', '#2a0c1a #531524 #872229 #b8342c #d95136 #ed774c #f8a677 #fdd4ae');
+ramp('scarf', '#3a2013 #693d18 #9b601f #c9892b #e7b045 #f6cd6b #fde49e #fff5d0');
+ramp('denim', '#10172b #1c2845 #2d3e64 #435787 #6077a7 #879bc3 #b3c2dc #dbe4ef');
+ramp('shingle', '#1b1422 #33212c #533239 #764643 #995f50 #ba7f65 #d6a487 #ecccb0');
+ramp('plank', '#24161d #43292a #694233 #8f5f41 #b28055 #d0a372 #e6c69a #f6e4c3');
+ramp('soot', '#08070c #100d13 #1a151b #282023 #393030 #50443f #6d5e55 #918071');
+ramp('lamp', '#7c3611 #b4591b #e08728 #f9ad3e #ffcd66 #ffe297 #fff1c8 #fffcec');
+ramp('fire', '#8e2010 #c83c12 #ef6618 #fc942a #ffc048 #ffe07c #fff4ba #fffdea');
+// 心情符號：自己會亮，夜裡也看得清楚
+ramp('love', '#5b1029 #92183a #c92c4c #ee5063 #fb7f84 #ffaca6 #ffd5cc #fff3ee');
+ramp('mark', '#2c4a5a #4b7686 #7fa9ae #b9d5cd #e2f0e2 #f4faee #fdfff8 #ffffff');
 
 const RAMP_COUNT = RAMPS.length;
 /* 材質旗標 */
-const M_EMIT = new Set([M.glow, M.eyeGold]);
+const M_EMIT = new Set([M.glow, M.eyeGold, M.lamp, M.fire, M.love, M.mark]);

@@ -39,6 +39,7 @@ const Roof = {
     this.h = new Float32Array(this.W * this.D); const put = (x, z, r, h, dome) => { const q = this.q; for (let j = Math.max(0, Math.floor((z - r - this.z0) / q)); j <= Math.min(this.D - 1, (z + r - this.z0) / q); j++) for (let i = Math.max(0, Math.floor((x - r - this.x0) / q)); i <= Math.min(this.W - 1, (x + r - this.x0) / q); i++) { const d = Math.hypot(this.x0 + (i + 0.5) * q - x, this.z0 + (j + 0.5) * q - z) / r; if (d < 1) { const k = j * this.W + i; this.h[k] = Math.max(this.h[k], h + dome * (1 - d * d)); } } };
     for (const c of World.clusters) if (!c.tl) put(c.x, c.z, c.W * 0.44 / c.p0, hOf(c.z, c.up), c.W * 0.12 / c.p0);
     for (const b of BANDS) if (b.i > 2) for (const p of b.plants) if (p.kind === 'static' && !p.tl && !p.up && p.H > 16) put(p.x, p.z, p.W * 0.42 / p.p0, p.H * 0.35 / p.p0, p.H * 0.3 / p.p0);
+    for (let j = 0; j < this.D; j++) for (let i = 0; i < this.W; i++) { const h = Home.roofAt(this.x0 + (i + 0.5) * this.q, this.z0 + (j + 0.5) * this.q); if (h) this.h[j * this.W + i] = h; }
   },
   at(x, z) { const i = ((x - this.x0) / this.q) | 0, j = ((z - this.z0) / this.q) | 0; return i < 0 || j < 0 || i >= this.W || j >= this.D ? 0 : this.h[j * this.W + i]; },
 };

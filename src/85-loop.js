@@ -7,6 +7,6 @@ function stepMouse(dt) {
 }
 function stepWorld(dt) {
   World.time += dt; World.fogT += dt * (4 + Math.abs(Wind.now) * 40) * Weather.windDir; World.cloudT = (World.cloudT || 0) + dt * Weather.env.cloudSpd;
-  Weather.update(dt); Wind.update(dt); World.pushers.length = 0; for (const k of World.kicks) World.pushers.push(k); World.kicks.length = 0;
+  Weather.update(dt); Wind.update(dt); updateHome(dt); World.pushers.length = 0; for (const k of World.kicks) World.pushers.push(k); World.kicks.length = 0;
   stepMouse(dt); updateAnimals(dt); updatePlants(dt); updateParticles(dt); Pond.update(dt, Weather.acc.ice);
 }

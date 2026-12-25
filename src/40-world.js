@@ -56,12 +56,13 @@ const tiltIdx = () => { const s = Math.max(0.36, CAM.s); let b = 0; for (let i =
 function* buildAssets() {
   const at = (MAIN_ATLAS = new Atlas(2048, 2048)), r = RNG(20261224), many = (n, f) => Array.from({ length: n }, (_, i) => at.add(f(i)));
   const oak = [M.leafC, M.leafA, M.leafB], deep = [M.leafC, M.leafC, M.leafA], lime = [M.leafA, M.leafB, M.leafB], gold = [M.leafOrange, M.leafGold, M.leafGold], pine = [M.leafC, M.pine, M.leafA];
+  const solid = (g) => ({ w: g.S.w, h: g.S.h, ax: g.ax, ay: g.ay, tiers: g.tiers, mesh: null }); // 近處的針葉樹是立體的，圖只用來決定每一層枝條的高度與寬度
   A.mount = [at.add(genMountain(r, 780, 112, { h: 0.95, snow: true })), at.add(genMountain(r, 780, 70, { h: 0.72 }))]; yield 0.06;
   A.far1 = [...many(7, () => genConifer(r, { h: r.int(34, 62), w: r.int(15, 24), mats: [M.pine, M.farTree, M.farTree] })), ...many(4, () => genRoundTree(r, { h: r.int(34, 48), w: r.int(26, 36), len: 2.2, wid: 1.6, mats: [M.pine, M.farTree, M.farTree], nb: 6 }))]; yield 0.12;
   A.far2 = [...many(5, () => genConifer(r, { h: r.int(70, 112), w: r.int(28, 42), mats: pine })), ...many(5, (i) => genRoundTree(r, { h: r.int(74, 104), w: r.int(46, 66), len: 2.8, wid: 1.9, mats: i === 4 ? gold : i % 2 ? oak : deep, nb: 8 }))]; yield 0.2;
   A.far3 = [...many(4, () => genConifer(r, { h: r.int(118, 158), w: r.int(44, 62), mats: pine })), ...many(5, (i) => genRoundTree(r, { h: r.int(128, 168), w: r.int(76, 104), len: 3.4, wid: 2.3, mats: i === 1 ? gold : i % 2 ? oak : lime, nb: 11, tr: 4 }))]; yield 0.3;
   A.midTrunk = many(4, () => genTrunk(r, { h: 290, r0: r.range(6, 8.5), r1: 4.5, flare: 4, fk: 7, rootLen: 7, roots: 3, mat: M.barkDark, cw: 4, ch: 12, moss: 0.35, wob: 14, below: 5 }));
-  A.midCluster = many(6, (i) => genCluster(r, { w: r.int(52, 78), h: r.int(34, 46), len: 4, wid: 2.6, mats: i === 4 ? gold : i % 2 ? oak : deep })); A.midPine = many(3, () => genConifer(r, { h: r.int(158, 196), w: r.int(64, 84), mats: pine })); A.midBush = many(4, (i) => genCluster(r, { w: r.int(38, 58), h: r.int(20, 28), len: 3.6, wid: 2.4, mats: i % 2 ? oak : deep })); yield 0.4;
+  A.midCluster = many(6, (i) => genCluster(r, { w: r.int(52, 78), h: r.int(34, 46), len: 4, wid: 2.6, mats: i === 4 ? gold : i % 2 ? oak : deep })); A.midPine = Array.from({ length: 3 }, () => solid(genConifer(r, { h: r.int(158, 196), w: r.int(64, 84), mats: pine }))); A.midBush = many(4, (i) => genCluster(r, { w: r.int(38, 58), h: r.int(20, 28), len: 3.6, wid: 2.4, mats: i % 2 ? oak : deep })); yield 0.4;
   A.backTrunk = many(4, () => genTrunk(r, { h: 300, r0: r.range(11, 15), r1: 8, flare: 6, fk: 12, rootLen: 14, roots: 5, mat: M.barkDark, cw: 5, ch: 14, moss: 0.55, ivy: r.int(0, 2), wob: 16, below: 7 }));
   A.backCluster = many(7, (i) => genCluster(r, { w: r.int(66, 98), h: r.int(42, 58), len: 5, wid: 3.2, mats: i === 5 ? gold : i % 2 ? oak : deep, dangle: i % 3 })); A.backBush = many(5, (i) => genCluster(r, { w: r.int(46, 72), h: r.int(28, 36), len: 4.4, wid: 2.9, mats: i === 3 ? lime : i % 2 ? oak : deep })); yield 0.52;
   const twin = (o) => { const q = r.fork(), a = at.add(genTrunk(r, o)), b = at.add(genTrunk(q, { ...o, bare: true })); a.tilts = TILTS.map((t, i) => (i ? b : a)); return a; }; // 平視與俯視兩個版本
@@ -72,8 +73,8 @@ function* buildAssets() {
   A.oak = many(8, (i) => genCluster(r, { w: r.int(78, 116), h: r.int(50, 68), len: 6.6, wid: 4.2, mats: i % 3 === 0 ? deep : oak, dangle: i % 3 + 1 })); A.oakS = many(5, (i) => genCluster(r, { w: r.int(48, 66), h: r.int(30, 40), len: 6, wid: 3.8, mats: i % 2 ? oak : lime, dangle: 2 })); yield 0.72;
   A.birchLeaf = many(5, (i) => genCluster(r, { w: r.int(52, 80), h: r.int(34, 48), len: 4.4, wid: 3, mats: i % 2 ? [M.leafB, M.leafGold, M.leafGold] : [M.leafA, M.leafB, M.leafGold], dangle: 3, holes: 0.5 }));
   A.bush = many(6, (i) => genCluster(r, { w: r.int(44, 66), h: r.int(28, 36), len: 5, wid: 3.4, mats: [deep, oak, lime, oak, deep, oak][i] }));
-  A.berryBush = many(2, (i) => { const g = genCluster(r, { w: 54, h: 34, len: 4.8, wid: 3.2, mats: deep }); for (let k = 0; k < 46; k++) { const x = r.int(4, 49), y = r.int(4, 28); if (g.S.solid(x, y) && g.S.solid(x + 1, y)) { const m = i ? M.pink : M.red; g.S.put(x, y, m, -0.3, -0.4, 1.02, 0.4, 0.4); g.S.put(x + 1, y, m, 0.4, -0.1, 0.84, 0.4, 0.4); if (i) { g.S.put(x, y - 1, m, 0, -0.6, 1.08, 0.4, 0.4); g.S.put(x, y + 1, m, 0, 0.4, 0.8, 0.4, 0.4); } } } return g; });
-  A.bigPine = many(2, () => genConifer(r, { h: r.int(250, 280), w: r.int(120, 138), mats: pine, bare: 0.12 })); yield 0.8;
+  A.berryBush = many(2, (i) => { const g = genCluster(r, { w: 54, h: 34, len: 4.8, wid: 3.2, mats: deep }); for (let k = 0; k < 46; k++) { const x = r.int(4, 49) + g.pad, y = r.int(4, 28) + g.pad; if (g.S.solid(x, y) && g.S.solid(x + 1, y)) { const m = i ? M.pink : M.red; g.S.put(x, y, m, -0.3, -0.4, 1.02, 0.4, 0.4); g.S.put(x + 1, y, m, 0.4, -0.1, 0.84, 0.4, 0.4); if (i) { g.S.put(x, y - 1, m, 0, -0.6, 1.08, 0.4, 0.4); g.S.put(x, y + 1, m, 0, 0.4, 0.8, 0.4, 0.4); } } } return g; });
+  A.bigPine = Array.from({ length: 2 }, () => solid(genConifer(r, { h: r.int(250, 280), w: r.int(120, 138), mats: pine, bare: 0.12 }))); yield 0.8;
   const gm = [M.grassA, M.grassA, M.grassB];
   A.tuftS = many(10, (i) => genTuft(r, { n: r.int(4, 7), h: r.range(4, 7), spread: r.range(5, 8), mats: gm })); A.tuft = many(12, (i) => genTuft(r, { n: r.int(6, 10), h: r.range(7, 12), spread: r.range(6, 11), mats: i % 4 === 0 ? [M.grassB, M.grassB, M.grassDry] : gm }));
   A.tall = many(7, (i) => genTuft(r, { n: r.int(7, 12), h: r.range(17, 27), spread: r.range(7, 12), mats: gm, seed: i % 2 ? M.grassDry : 0, fan: 0.34 })); A.wide = many(4, () => genTuft(r, { n: 7, h: r.range(15, 22), spread: 9, mats: [M.leafA, M.grassA], wide: true, fan: 0.6 }));
@@ -92,7 +93,8 @@ function* buildAssets() {
   A.seed = [0, 1].map((k) => { const S = new Spr(5, 6); if (k) { S.put(1, 1, M.white, -0.3, -0.5, 1.05, 0.9); S.put(3, 0, M.white, 0.3, -0.5, 1.05, 0.9); S.put(2, 1, M.white, 0, -0.5, 0.95, 0.9); S.put(2, 2, M.white, 0, 0, 0.8, 0.5); S.put(1, 3, M.grassDry, 0, 0, 0.8, 0.5); } else { S.put(1, 0, M.white, -0.3, -0.5, 1.05, 0.9); S.put(3, 0, M.white, 0.3, -0.5, 1.05, 0.9); S.put(2, 0, M.white, 0, -0.5, 1, 0.9); S.put(2, 1, M.white, 0, 0, 0.85, 0.5); S.put(2, 2, M.grassDry, 0, 0, 0.85, 0.5); S.put(2, 3, M.grassDry, 0, 0, 0.7, 0.5); } return at.add({ S, ax: 2, ay: 1 }); });
   { const S = new Spr(28, 62); for (let y = 0; y < 62; y++) { const w = 7 + Math.min(4, y * 0.09) + (hash2(y >> 1, 1) - 0.5) * 1.6; for (let x = 0; x < 28; x++) { const u = (x - 13.5) / w; if (Math.abs(u) <= 1 && !(y < 3 && Math.abs(u) > 0.8)) S.put(x, y, M.fall, 0, -0.2, 0.9, 0.2, hash2(x, 3)); } } A.fall = at.add({ S, ax: 14, ay: 61 }); }
   yield 0.93;
-  Pond.init(); at.upload(); yield 1;
+  buildHomeTextures(at); buildRoomTextures(at); yield 0.96;
+  buildConiferTextures(at); Pond.init(); at.upload(); [...A.bigPine, ...A.midPine].forEach((g, i) => { g.mesh = buildConifer(g, 600 + i); }); yield 1;
 }
 
 /* ───────── 地面資料圖：小徑、樹蔭、草色、花叢 ───────── */
@@ -114,27 +116,33 @@ const F_FLIP = 1, F_BASE = 8, F_NODAP = 16, F_NOSNOW = 32, F_CYL = 2048;
 function plant(ref, x, z, o = {}) {
   const b = o.b ?? bandOf(z), f = o.f ?? 1.6, k = (TAU * f) ** 2, A = DIST - z * COS0;
   const P = { ref, x, z, up: o.up ?? 0, A, E: DIST / A * (COS0 * DIST - z), p0: DIST / A, b, flip: o.flip ?? 0, mode: o.mode ?? 1, k, c: 2 * (o.zeta ?? 0.16) * TAU * f, amp: o.amp ?? ref.h * 0.45, th: 0, om: 0, ph: o.ph ?? R() * 50, tq: o.tq ?? 1, fl: o.fl ?? 0, br: o.br ?? 0, flags: (o.mode ?? 1) << 1 | (o.flags ?? 0) | (o.flip ? F_FLIP : 0), cast: o.cast ?? 0, par: o.par ?? null, hk: o.hk ?? 0, q: o.q ?? -1, ca: o.ca ?? 0, sa: o.sa ?? 0, push: o.push ?? 1, kind: o.kind ?? '', dx: 0, dy: 0, sag: o.sag ?? 0, sagNow: 0, puff: 0, H: ref.ay, W: ref.w, sq: o.sq ?? 0, tl: o.tl ?? 0, gr: o.tl ? 0 : 1, alt: o.alt ?? null, d: clamp(0.1 + 0.8 * (z - b.z0) / (b.z1 - b.z0), 0.06, 0.94) + (o.zb ?? 0), sx: 0, sy: -9999, sk: 1 };
-  b.plants.push(P); return P;
+  b.plants.push(P); if (ref.mesh) { P.ro = hash2(Math.round(x), Math.round(z), 5) * TAU; P.fog = P.mist = P.my = 0; Conifer.list.push(P); } return P;
 }
-const World = { trees: [], limbs: [], clusters: [], flowers: [], lilies: [], vines: [], glows: [], hides: [], block: [], pushers: [], kicks: [], flutT: [0, 0], time: 0 };
+const World = { trees: [], limbs: [], clusters: [], flowers: [], lilies: [], vines: [], glows: [], hides: [], block: [], rects: [], pushers: [], kicks: [], flutT: [0, 0], time: 0 };
 /* 眼前的大葉子：固定框住平視畫面，鏡頭升起時往上下退場 */
 const FORE = { id: 'fore', i: 12, z0: 290, z1: 330, zc: 311, p: 2.6, fx: 0, fy: 0, plants: [], vis: true, hw: 300 };
 
+/* 樹冠是一團有前有後的葉叢：X、up 是平視畫面上的位置，dz 是離樹幹平面多遠（正的在前面）。
+   平視時每一叢都待在原來的地方，鏡頭升起或左右移動時才各走各的，看得出樹冠是圓的 */
+function crownPart(ref, tr, X, up, dz, o) {
+  const z = tr.z + dz, p = plant(ref, X / pEye(z), z, { mode: 0, zeta: 0.09, cast: 1, kind: 'cluster', sag: 2, sq: 2, flip: R() < 0.5, ...o, b: tr.trunk.b, up: up + rowOf(z) - rowOf(tr.z) });
+  p.d = tr.trunk.d + (o.zb ?? 0); p.lum = o.lum ?? 0; World.clusters.push(p); return p;
+}
 function addTree(trunk, x, z, o) {
   const t = plant(trunk, x, z, { mode: 1, f: o.f ?? 0.3, zeta: 0.1, amp: o.amp ?? 5, flip: o.flip, cast: 1, push: 0, tq: 0.5, kind: 'trunk', sq: 1, tl: o.tl, alt: trunk.tilts });
   if (o.root) plant(o.root, x, z, { mode: 0, amp: 0, push: 0, kind: 'root', sq: 3, tl: 0.1, zb: -0.07 });
   const tr = { x, z, trunk: t, parts: [] }; World.trees.push(tr); tr.at = (up) => (o.flip ? -1 : 1) * trunk.cxAt(up); World.block.push([x, z, (trunk.rAt ? trunk.rAt(4) : 10) * 1.25 / t.p0 + 3]);
-  for (const [ref, dx, up, front] of o.crown ?? []) {
-    const p = plant(ref, x + (tr.at(up) + dx) / t.p0, z, { up, mode: 0, f: R.range(0.5, 0.85), zeta: 0.09, amp: o.camp ?? 4, fl: o.fl ?? 1, par: t, hk: up / trunk.ay, ca: R.range(0.6, 1), sa: R.range(-0.7, 0.7), zb: front ? 0.05 : -0.05, flip: R() < 0.5, cast: 1, push: 0.25, kind: 'cluster', sag: 2, sq: 2, tl: o.tl });
-    p.dz = ((trunk.rAt ? trunk.rAt(up) : 8) + ref.h * 0.28) * (front ? 1 : -1); // 在樹幹的前面或後面多遠
-    tr.parts.push(p); World.clusters.push(p);
-  }
+  const rc = RNG(Math.round(Math.abs(x * 7 + z * 13)) + 5), dome = o.dome ?? {}, C = o.crown ?? [], ups = C.map((q) => q[2]), lo = Math.min(...ups), hi = Math.max(...ups), cu = dome.up ?? (lo + hi) / 2, Ry = dome.ry ?? (hi - lo) / 2 + 14, Rx = dome.rx ?? Math.max(...C.map((q) => Math.abs(q[1]))) + 10, Rf = dome.rf ?? Rx * 0.8, Rb = dome.rb ?? Rx * 0.8, thick = (up) => (trunk.rAt ? trunk.rAt(up) : 8);
+  const put = (ref, dx, up, dz, front = dz > 0) => { if (dome.keep) dz = Math.min(dz, dome.keep(dx)); const k = clamp((up - cu) / Ry, -1, 1), q = dz / (dz > 0 ? Rf : Rb); tr.parts.push(crownPart(ref, tr, x * t.p0 + tr.at(up) + dx, up, dz, { f: R.range(0.5, 0.85), amp: o.camp ?? 4, fl: o.fl ?? 1, par: t, hk: up / trunk.ay, ca: R.range(0.6, 1), sa: R.range(-0.7, 0.7), zb: (front ? 0.05 : -0.05) + clamp(q, -1, 1) * 0.03, push: 0.25, tl: o.tl, lum: k * 0.75 + 0.1 })); };
+  for (const [ref, dx, up, front, dz] of C) { const q = 1 - (dx / Rx) ** 2 - ((up - cu) / Ry) ** 2, far = Math.sqrt(Math.max(0.1, q)) * rc.range(0.6, 1), m = thick(up) * 0.7 + ref.h * 0.16; put(ref, dx, up, dz ?? (front ? Math.max(m, far * Rf) : -Math.max(m, far * Rb)), !!front); }
+  // 補滿樹冠的背面和頂端：平視時多半在畫面上緣外或被前面的葉叢擋住，俯視時樹冠才是一整團
+  for (let i = 0, n = dome.n ?? 0; i < n; i++) { const v = lerp(-0.25, 0.95, (i + 0.5) / n), w = Math.sqrt(1 - v * v), a = i * 2.39996 + (dome.a ?? 0), dx = Math.cos(a) * w * Rx * 0.86, q = Math.sin(a) * w, dz = q * (q > 0 ? Rf : Rb); put(rc.pick(dome.refs), dx, cu + v * Ry, dz); }
   return tr;
 }
 function addLimb(tr, ref, up, side, o = {}) {
   const p0 = tr.trunk.p0, x = tr.x + (tr.at(up) + side * (o.in ?? 14)) / p0, L = plant(ref, x, tr.z, { up, mode: 2, f: 0.55, zeta: 0.08, amp: o.amp ?? 5, flip: side < 0, par: tr.trunk, hk: up / tr.trunk.ref.ay, zb: o.zb ?? 0.04, cast: 1, push: 0.2, kind: 'limb', sag: 3, sq: 1 });
   const lim = { p: L, ref, side, tr }; World.limbs.push(lim);
-  for (const [cref, q, dx, dy, front] of o.leaves ?? []) { const a = ref.P(q), p = plant(cref, x + (side * a[0] + dx) / p0, tr.z, { up: up - a[1] - dy, mode: 0, f: R.range(0.6, 0.95), zeta: 0.09, amp: 3.6, fl: 1.1, par: L, q, ca: R.range(0.5, 1), sa: R.range(-0.8, 0.8), zb: (o.zb ?? 0.04) + (front ? 0.02 : -0.02), cast: 1, push: 0.3, kind: 'cluster', sag: 2, flip: R() < 0.5, sq: 2 }); World.clusters.push(p); }
+  for (const [cref, q, dx, dy, front] of o.leaves ?? []) { const a = ref.P(q); crownPart(cref, tr, x * p0 + side * a[0] + dx, up - a[1] - dy, cref.h * (front ? 0.42 : -0.42), { f: R.range(0.6, 0.95), amp: 3.6, fl: 1.1, par: L, q, ca: R.range(0.5, 1), sa: R.range(-0.8, 0.8), zb: (o.zb ?? 0.04) + (front ? 0.02 : -0.02), push: 0.3 }); }
   return lim;
 }
 /* 橫枝上某一點目前的位置（會隨風擺動）：limbEye 回傳平視像素（x、離地高度），limbPoint 回傳世界座標 */
@@ -163,28 +171,28 @@ function layoutWorld() {
   for (let X = -540; X < 540; X += r.range(17, 38)) { const z = r.range(-1030, -610), ref = P(A.midBush); plant(ref, X / pEye(z), z, { up: ref.h * 0.36, mode: 0, f: 1.1, amp: 2, fl: 0.9, ca: 0.9, sa: 0.3, sq: 2, cast: 1 }); }
   for (let i = 0; i < 420; i++) { const z = r.range(-1050, -600), w = hw(z); plant(P(A.tuftS), r.range(-w, w), z, { f: 1.9, amp: 3 }); }
   // 後景
-  for (const X of [-606, -508, -398, -286, -112, 268, 356, 452, 566, 660]) { const z = r.range(-560, -285), cr = [], n = r.int(9, 12); for (let i = 0; i < n; i++) cr.push([P(A.backCluster), r.range(-66, 66), i < 3 ? r.range(150, 190) : r.range(178, 275), i % 2]); addTree(P(A.backTrunk), X / pEye(z), z, { amp: 5, f: r.range(0.28, 0.4), crown: cr, flip: r() < 0.5, camp: 3.6, fl: 1 }); }
+  for (const X of [-606, -508, -398, -286, -112, 268, 356, 452, 566, 660]) { const z = r.range(-560, -285), cr = [], n = r.int(9, 12); for (let i = 0; i < n; i++) cr.push([P(A.backCluster), r.range(-66, 66), i < 3 ? r.range(150, 190) : r.range(178, 275), i % 2]); addTree(P(A.backTrunk), X / pEye(z), z, { amp: 5, f: r.range(0.28, 0.4), crown: cr, flip: r() < 0.5, camp: 3.6, fl: 1, dome: { n: 6, refs: A.backCluster, up: 236, ry: 58, rf: 48, rb: 56 } }); }
   const bush = (ref, x, z, o = {}) => { const p = plant(ref, x, z, { up: ref.h * 0.39, mode: 0, f: 1.03, zeta: 0.13, amp: 2.7, fl: 1.05, ca: 0.9, sa: 0.35, cast: 1, kind: 'bush', sag: 1.5, sq: 2, ...o }); World.block.push([x, z, ref.w * 0.3 / p.p0]); return p; };
   for (const X of [-600, -520, -440, -330, -236, -150, -34, 74, 186, 300, 396, 480, 590]) { const z = r.range(-575, -262); bush(r() < 0.2 ? P(A.berryBush) : P(A.backBush), X / pEye(z), z); }
   // 主舞台的大樹
-  { const c = []; for (const [dx, up, i, f] of [[-96, 244, 0, 0], [-60, 268, 1, 1], [-20, 288, 2, 0], [34, 276, 3, 1], [-118, 206, 4, 1], [70, 258, 5, 0], [-150, 262, 6, 0], [6, 250, 7, 1], [104, 286, 1, 0], [-52, 216, 3, 0]]) c.push([A.oak[i], dx, up, f]);
-    const t = addTree(A.giant, ...at(-188, 235), { amp: 2.4, f: 0.24, crown: c, camp: 4.6, fl: 1.15, root: A.giantRoot }); World.giant = t;
+  { const c = []; for (const [dx, up, i, f, dz] of [[-96, 244, 0, 0], [-60, 268, 1, 1], [-20, 288, 2, 0], [34, 276, 3, 1], [-118, 206, 4, 1], [70, 258, 5, 0], [-150, 262, 6, 0], [6, 250, 7, 1], [104, 286, 1, 0], [-52, 216, 3, 0], [-6, 280, 2, 1, 30], [44, 236, 5, 1, 40]]) c.push([A.oak[i], dx, up, f, dz]);
+    const t = addTree(A.giant, ...at(-188, 235), { amp: 2.4, f: 0.24, crown: c, camp: 4.6, fl: 1.15, root: A.giantRoot, dome: { n: 10, refs: A.oak, up: 262, ry: 50, rx: 130, rf: 44, rb: 84, a: 0.6, keep: (dx) => (dx < -28 ? -30 : 44) } }); World.giant = t;
     const L1 = addLimb(t, A.limb[0], 172, 1, { in: 18, amp: 5, leaves: [[A.oakS[1], 0.34, 0, -10, 1], [A.oakS[0], 0.52, 6, 8, 0], [A.oakS[3], 0.68, 0, -9, 1], [A.oak[4], 0.86, 4, -6, 0], [A.oakS[2], 1, 6, 4, 1]] });
     const L2 = addLimb(t, A.limb[1], 158, -1, { in: 20, amp: 4.4, leaves: [[A.oakS[4], 0.45, 0, -8, 1], [A.oak[2], 0.8, 0, -4, 0], [A.oakS[1], 1, 0, 6, 1]] });
     World.mainLimbs = [L1, L2]; }
-  { const c = []; for (const [dx, up, i, f] of [[-70, 262, 1, 0], [-24, 284, 4, 1], [40, 270, 6, 0], [80, 244, 2, 1], [-96, 226, 7, 1], [14, 244, 0, 0]]) c.push([A.oak[i], dx, up, f]); const t = addTree(A.oakTrunk, ...at(704, 236), { amp: 3, f: 0.27, crown: c, camp: 4.4, fl: 1.1, root: A.oakRoot }); World.mainLimbs.push(addLimb(t, A.limb[1], 166, -1, { in: 12, leaves: [[A.oakS[0], 0.5, 0, -6, 1], [A.oak[3], 0.9, 0, 0, 0]] })); }
-  for (const [X, y, i, fl] of [[404, 219, 0, 0], [446, 238, 1, 1], [508, 215, 2, 0], [566, 233, 0, 1], [612, 222, 1, 0]]) { const c = []; for (let k = 0; k < 7; k++) c.push([P(A.birchLeaf), r.range(-46, 46), r.range(150, 285), k % 2]); const t = addTree(A.birch[i], ...at(X, y), { amp: 7, f: r.range(0.34, 0.46), crown: c, flip: fl, camp: 4.2, fl: 1.2 }); World.mainLimbs.push(addLimb(t, A.limb[2], r.range(110, 150), fl ? -1 : 1, { in: 5, amp: 6, leaves: [[P(A.birchLeaf), 0.9, 0, 0, 1]] })); }
+  { const c = []; for (const [dx, up, i, f] of [[-70, 262, 1, 0], [-24, 284, 4, 1], [40, 270, 6, 0], [80, 244, 2, 1], [-96, 226, 7, 1], [14, 244, 0, 0]]) c.push([A.oak[i], dx, up, f]); const t = addTree(A.oakTrunk, ...at(704, 236), { amp: 3, f: 0.27, crown: c, camp: 4.4, fl: 1.1, root: A.oakRoot, dome: { n: 8, refs: A.oak, up: 262, ry: 46, rx: 98, rf: 56, rb: 70 } }); World.mainLimbs.push(addLimb(t, A.limb[1], 166, -1, { in: 12, leaves: [[A.oakS[0], 0.5, 0, -6, 1], [A.oak[3], 0.9, 0, 0, 0]] })); }
+  for (const [X, y, i, fl] of [[404, 219, 0, 0], [446, 238, 1, 1], [508, 215, 2, 0], [566, 233, 0, 1], [612, 222, 1, 0]]) { const c = []; for (let k = 0; k < 7; k++) c.push([P(A.birchLeaf), r.range(-46, 46), r.range(150, 285), k % 2]); const t = addTree(A.birch[i], ...at(X, y), { amp: 7, f: r.range(0.34, 0.46), crown: c, flip: fl, camp: 4.2, fl: 1.2, dome: { n: 8, refs: A.birchLeaf, up: 232, ry: 62, rx: 54, rf: 44, rb: 48, a: i * 1.3 } }); World.mainLimbs.push(addLimb(t, A.limb[2], r.range(110, 150), fl ? -1 : 1, { in: 5, amp: 6, leaves: [[P(A.birchLeaf), 0.9, 0, 0, 1]] })); }
   for (const [X, y, i] of [[-540, 219, 0], [-640, 236, 1], [-728, 223, 0]]) { const [x, z] = at(X, y); plant(A.bigPine[i], x, z, { mode: 1, f: 0.3, zeta: 0.09, amp: 9, fl: 1, flip: r() < 0.5, cast: 1, push: 0.05, kind: 'pine', sq: 1 }); World.block.push([x, z, 16]); }
   // 瀑布與岩石：石壁是一疊往後堆高的大石
   const S = (ref, x, z, o = {}) => { const p = plant(ref, x, z, { mode: 0, amp: 0, push: 0, cast: 1, kind: 'static', sq: 2, ...o }); if (!o.up && !o.nb) World.block.push([x, z - 2, ref.w * 0.42 / p.p0]); return p; };
   let fz = -90; while (Pond.e(152, fz) < 0.015 && fz < 0) fz += 0.5; // 瀑布正好落在後岸的水邊
   S(A.rockL[0], 116, fz - 5); S(A.rockL[1], 190, fz - 4, { flip: 1 }); S(A.rock[0], 154, fz - 14, { up: 15 }); S(A.rock[2], 136, fz - 26, { up: 32 }); S(A.rock[4], 174, fz - 30, { up: 33, flip: 1 }); S(A.rockL[2], 153, fz - 46, { up: 26, tl: 0.02 }); S(A.rock[3], 97, fz + 1, { nb: 1 }); S(A.rock[1], 212, fz + 3); S(A.rock[3], 112, fz - 40, { up: 8, tl: 0.02 }); S(A.rock[1], 200, fz - 38, { up: 8, tl: 0.02, flip: 1 });
   World.block.push([153, fz - 26, 48]); World.fall = plant(A.fall, 152, fz + 3, { mode: 0, amp: 0, push: 0, kind: 'fall', up: -3, zb: 0.03, sq: 1, flags: F_NOSNOW | F_NODAP }); World.fallX = 152; World.fallZ = fz + 5;
-  for (const [i, X, y] of [['1', -106, 240], ['s0', -84, 246], ['s1', -124, 246], ['s2', 236, 243], ['3', 256, 236], ['s4', 218, 247], ['s3', -98, 221], ['L2', -418, 236], ['4', -452, 243], ['s5', -386, 246], ['s1', 372, 247], ['0', 640, 244]]) S(i[0] === 's' ? A.rockS[+i[1]] : i[0] === 'L' ? A.rockL[+i[1]] : A.rock[+i], ...at(X, y));
+  for (const [i, X, y] of [['1', -76, 240], ['s0', -78, 246], ['s1', -100, 246], ['s2', 236, 243], ['3', 256, 236], ['s4', 218, 247], ['s3', -98, 221], ['L2', -418, 236], ['4', -452, 243], ['s5', -386, 246], ['s1', 372, 247], ['0', 640, 244]]) S(i[0] === 's' ? A.rockS[+i[1]] : i[0] === 'L' ? A.rockL[+i[1]] : A.rock[+i], ...at(X, y));
   World.log = S(A.log, 296, 60, { kind: 'log', nb: 1 }); for (const d of [-34, -12, 12, 34]) World.block.push([296 + d, 58, 14]);
   World.stump = S(A.stump[0], -272, 70, { kind: 'stump', alt: A.stump, nb: 1 }); World.block.push([-272, 66, 17]);
   // 灌木：也是兔子的藏身處
-  for (const [X, y, k] of [[-276, 226, 0], [-248, 239, 4], [-128, 221, 1], [262, 221, 3], [300, 224, 'b'], [474, 228, 2], [540, 246, 1], [-470, 225, 0], [-590, 244, 3], [-354, 223, 'c'], [664, 226, 4], [380, 226, 0]]) { const [x, z] = at(X, y), p = bush(k === 'b' ? A.berryBush[0] : k === 'c' ? A.berryBush[1] : A.bush[k], x, z); World.hides.push({ x, z, p }); }
+  for (const [X, y, k] of [[-276, 226, 0], [-248, 239, 'b'], [-128, 221, 'c'], [262, 221, 3], [300, 224, 'b'], [474, 228, 2], [540, 246, 'c'], [-470, 225, 0], [-590, 244, 3], [-354, 223, 'c'], [664, 226, 4], [380, 226, 0]]) { const [x, z] = at(X, y), p = bush(k === 'b' ? A.berryBush[0] : k === 'c' ? A.berryBush[1] : A.bush[k], x, z); World.hides.push({ x, z, p }); }
   // 水邊植物
   for (const [a, off, tl] of [[2.92, 2, 0], [3.06, 5, 0], [3.2, 1, 0], [3.34, 4, 0], [3.5, 2, 0], [-0.32, 2, 0], [-0.18, 4, 0], [0.34, 3, 0], [0.42, 1, 0], [-1.42, 1, 0], [-1.95, 2, 0.1], [-2.1, 1, 0.1], [-2.5, 3, 0.1], [2.3, 1, 0.2], [2.2, 3, 0.2]]) { const [x, z] = Pond.shore(a, off); plant(P(A.cattail), x, z, { f: 0.95, zeta: 0.12, amp: 15, cast: 1, kind: 'reed', sq: 1, tl }); }
   for (const [x, z, i] of [[-24, -14, 1], [14, 16, 3], [36, 46, 0], [112, 40, 4], [130, 8, 2], [-44, 24, 0], [84, 62, 1], [-8, 56, 5], [162, 30, 6], [66, -40, 3], [-56, -12, 4]]) { const p = plant(A.lily[i][0], x, z, { mode: 0, amp: 0, push: 0, kind: 'lily', flags: F_NODAP, up: -2.6, alt: A.lily[i], sq: 2, b: bandOf(Math.max(z, -60)) }); p.hx = x; p.hz = z; p.vx = p.vz = 0; p.rad = A.lily[i][0].w / 2 / p.p0; World.lilies.push(p); }
@@ -222,8 +230,9 @@ function layoutWorld() {
   const vine = (par, anchor, n) => { const N = [], [x, y] = anchor(); for (let i = 0; i <= n; i++) N.push({ x, y: y + i * 8, px: x, py: y + i * 8, r: P(A.vine), f: r() < 0.5 }); World.vines.push({ anchor, N, par, b: par.b, len: 8 }); };
   const onLimb = (L, q) => () => { const a = limbEye(L, q); return [a[0], -a[1] + 4]; }, [L1, L2, L3] = World.mainLimbs; for (const [q, n] of [[0.22, 7], [0.44, 11], [0.62, 8], [0.8, 12], [0.94, 6]]) vine(L1.p, onLimb(L1, q), n); for (const [q, n] of [[0.5, 9], [0.85, 7]]) vine(L2.p, onLimb(L2, q), n); for (const q of [0.4, 0.75]) vine(L3.p, onLimb(L3, q), 8);
   for (const c of [World.giant.parts[3], World.giant.parts[5], World.giant.parts[8]]) vine(c, () => [c.x * c.p0 + c.dx, -c.up + c.dy + c.ref.h * 0.2], r.int(6, 10));
+  layoutHome(r); // 大石頭和大樹之間的小屋：清出空地、把小徑接到門口
   // 樹蔭與落葉
-  for (const t of World.trees) if (t.z > -640) Gmap.stamp(Gmap.g, t.x, t.z, 110, (d) => 0.62 * (1 - d) * (1 - d * 0.4), true); Gmap.bake();
+  for (const t of World.trees) if (t.z > -640) Gmap.stamp(Gmap.g, t.x, t.z, 110, (d) => 0.62 * (1 - d) * (1 - d * 0.4), true); for (const t of Conifer.list) if (t.z > -640) Gmap.stamp(Gmap.g, t.x, t.z, 120, (d) => 0.85 * (1 - d * d), true); Gmap.bake();
 }
 
 /* ───────── 風：一波波從遠方斜斜推過草原的陣風 ───────── */

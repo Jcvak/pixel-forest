@@ -232,13 +232,13 @@ function genLimb(r, o) {
 
 /* ── 葉叢：多個球狀葉團堆疊，葉片像瓦片一樣由下往上鋪 ── */
 function genCluster(r, o) {
-  const { w, h, len, wid, mats } = o, S = new Spr(w, h), cx = w / 2, cy = h / 2, mg = len * 0.7;
+  const { w, h, len, wid, mats } = o, pad = Math.ceil(len * 1.1) + 1, S = new Spr(w + pad * 2, h + pad * 2), cx = w / 2, cy = h / 2, mg = len * 0.7; // 四周留白，最外圈的葉子才不會被切平
   const rx = w / 2 - mg, ry = h / 2 - mg, nb = o.nb ?? Math.max(4, Math.round((w * h) / 800) + 2), B = [];
   for (let i = 0; i < nb; i++) {
     const a = (i / nb) * TAU + r.range(-0.5, 0.5), q = i === 0 ? 0.1 : r.range(0.4, 0.8), br = lerp(0.44, 0.66, r()) * Math.min(ry * 1.1, rx * 0.75);
     B.push({ x: clamp(cx + Math.cos(a) * q * rx, mg + br, w - mg - br), y: clamp(cy + Math.sin(a) * q * ry, mg + br * 0.86, h - mg - br * 0.86), r: br, z: r.range(0, 0.8) + Math.sin(a) * 0.5 });
   }
-  B.sort((a, b) => a.z - b.z);
+  B.sort((a, b) => a.z - b.z); for (const b of B) { b.x += pad; b.y += pad; }
   const T = o.trans ?? 0.9;
   if (o.dangle) for (let i = 0; i < o.dangle; i++) {
     const b = r.pick(B); let x = b.x + r.range(-0.7, 0.7) * b.r, y = b.y + b.r * 0.6; const n = r.int(3, 6);
@@ -260,17 +260,17 @@ function genCluster(r, o) {
     }
   }
   bakeSnow(S, { depth: o.snowDepth ?? 5, gap: 3, face: 0.95, seed: r.int(1, 999) });
-  return { S, ax: w / 2, ay: h / 2 };
+  return { S, ax: w / 2 + pad, ay: h / 2 + pad, pad };
 }
 
 /* ── 針葉樹：一層層下垂的裙襬 ── */
 function genConifer(r, o) {
   const { h, w } = o, S = new Spr(w + 6, h + 5), cx = (w + 6) / 2, yb = h, seed = r.int(1, 999), mats = o.mats, sc = h / 100;
   for (let y = Math.floor(h * 0.3); y <= yb + 1; y++) { const rr = lerp(0.7, Math.max(1, w * 0.045), (y / h)); for (let x = -Math.ceil(rr); x <= rr; x++) if (Math.abs(x + 0.01) <= rr) S.put(cx + x, y, M.barkDark, x / rr * 0.8, 0, 0.75 + hash2(x, y >> 1, seed) * 0.2); }
-  const tiers = []; let y = 1; const bot = h * (o.bare ? 1 - o.bare : 0.93);
+  const tiers = [], out = []; let y = 1; const bot = h * (o.bare ? 1 - o.bare : 0.93);
   while (y < bot) { const k = y / bot; tiers.push([y, k]); y += lerp(2.6, 9.5, k) * Math.max(0.55, sc) * r.range(0.85, 1.15); }
   for (let i = tiers.length - 1; i >= 0; i--) {
-    const [ty, k] = tiers[i], W = (w / 2) * Math.pow(k * 0.96 + 0.04, 0.82) * r.range(0.82, 1.06) + 0.8, th = lerp(3, 14, k) * Math.max(0.5, sc);
+    const [ty, k] = tiers[i], W = (w / 2) * Math.pow(k * 0.96 + 0.04, 0.82) * r.range(0.82, 1.06) + 0.8, th = lerp(3, 14, k) * Math.max(0.5, sc); out[i] = [ty, k, W, th];
     const asym = r.range(-0.12, 0.12), per = r.range(2.6, 4.2) * Math.max(0.8, Math.sqrt(sc)), ph = r() * 9;
     for (let x = -Math.ceil(W * 1.15); x <= W * 1.15; x++) {
       const WW = W * (1 + Math.sign(x) * asym), q = Math.abs(x) / WW; if (q > 1) continue;
@@ -287,7 +287,7 @@ function genConifer(r, o) {
   bakeSnow(S, { depth: lerp(1.6, 4, clamp(sc)), gap: 0, face: 1.0, seed });
   // 每層裙襬的上緣都要積雪
   for (const [ty, k] of tiers) { const W = (w / 2) * Math.pow(k, 0.82); for (let x = -W; x <= W; x++) { const q = Math.abs(x) / W, yy = Math.floor(ty + Math.pow(q, 1.25) * W * 0.42); for (let j = 0; j < 3 * Math.max(0.6, sc) + 1; j++) { const i = S.at(cx + x, yy + j); if (i >= 0 && S.m[i]) S.sn[i] = Math.max(S.sn[i], 0.95 - j * 0.22 - hash2(x, j, 4) * 0.2); } } }
-  return { S, ax: cx, ay: yb };
+  return { S, ax: cx, ay: yb, tiers: out };
 }
 
 /* ── 中遠景闊葉樹（整棵一張） ── */

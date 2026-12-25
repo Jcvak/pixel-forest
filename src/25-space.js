@@ -33,4 +33,5 @@ function airAt(sx, sy, p) { const C = CAM, u = (sy - C.yc) / p + C.y, v = DIST -
 /* 平視時離地 up 個像素 ↔ 世界高度 */
 const hOf = (z, up) => { const A = DIST - z * COS0; return up * A / (DIST / A * (COS0 * DIST - z) + SIN0 * up); };
 const upOf = (z, h) => { const A = DIST - z * COS0; return h * DIST / A * (COS0 * DIST - z) / (A - SIN0 * h); };
+const rowOf = (z) => 232 + z * SIN0 * pEye(z); // 深度 z 的地面在平視畫面的第幾列（zy 的反函數）
 const zy = (y) => (y - 232) * DIST / (DIST * SIN0 + (y - 232) * COS0); // 平視畫面第 y 列對應的深度

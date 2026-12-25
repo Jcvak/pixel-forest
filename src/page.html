@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>像素森林</title>
-<meta name="claude:search" content="像素動畫風格的 2.5D 森林場景，鏡頭可以從平視一路升到樹冠上方俯視，有層層前後景、景深、光束與空氣粒子，草木、藤蔓、池水都隨風擺動，小動物在整片林地上自由走動。十二種天氣隨機輪播：晴天、清晨、夕陽、陰天、刮風、雨天、雷雨、彩虹、濃霧、下雪、夜晚、極光。觀看者可以用滑鼠帶起風、撒種子餵小動物、拖曳平移或升降鏡頭，並聽到即時合成的環境音。A pixel art forest ambience scene with a camera that rises from eye level to a bird's-eye view, weather, wildlife and generative sound.">
+<meta name="claude:search" content="像素動畫風格的 2.5D 森林場景，鏡頭可以從平視一路升到樹冠上方俯視，有層層前後景、景深、光束與空氣粒子，草木、藤蔓、池水都隨風擺動。點一下就能搖樹、摘花、撫摸和餵食動物，也能走進林中的小屋。每隻動物都有年齡、性別、個性與家族，會隨時間長大、繁衍與離世，可以打開動物狀態視窗查看近況和族譜，幫牠們取名字。十二種天氣隨機輪播：晴天、清晨、夕陽、陰天、刮風、雨天、雷雨、彩虹、濃霧、下雪、夜晚、極光，並有即時合成的環境音。A pixel art forest life scene: visit a cosy cabin, name and befriend animals that age, breed and have family trees, with weather and generative sound.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1b1a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23264f43' d='M7 1h2v2h1v2h1v2h1v2h1v2h1v2H2v-2h1V9h1V7h1V5h1V3h1z'/%3E%3Cpath fill='%2386b85c' d='M7 1h1v2H7zM6 3h1v2H6zM5 5h2v2H5zM4 7h2v2H4zM3 9h3v2H3z'/%3E%3Cpath fill='%237a5236' d='M7 13h2v3H7z'/%3E%3C/svg%3E">
@@ -63,17 +63,18 @@ body.bare #scene { cursor: none !important; }
 #hint.on, #toast.on { opacity: 1; }
 #toast { bottom: calc(var(--base) + var(--hud) + 64px); }
 
-/* 設定 */
-#panel { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(var(--base) + var(--hud) + 12px); width: 336px; padding: 14px 8px 14px 20px; }
-#panel[hidden] { display: none; }
-#panel::before { background: rgb(13 27 26 / .93); }
+/* 視窗：右邊是設定，左邊是動物狀態 */
+.sheet { position: fixed; bottom: calc(var(--base) + var(--hud) + 12px); padding: 14px 8px 14px 20px; }
+.sheet[hidden] { display: none; }
+.sheet::before { background: rgb(13 27 26 / .93); }
 .scroll { max-height: calc(100dvh - var(--base) - var(--hud) - 56px); overflow-y: auto; padding-right: 12px; scrollbar-width: thin; scrollbar-color: var(--moss) transparent; }
-#panel header { display: flex; justify-content: space-between; align-items: center; }
-#panel h2 { margin: 0; font-size: 18px; font-weight: 600; }
-#panel h3 { margin: 18px 0 2px; font-size: 15px; font-weight: 600; color: var(--amber); }
-#panel label { display: grid; grid-template-columns: 7.2em 1fr 3.4em; align-items: center; min-height: 40px; gap: 8px; }
+.sheet header { display: flex; justify-content: space-between; align-items: center; }
+.sheet h2 { margin: 0; font-size: 18px; font-weight: 600; outline: 0; }
+.sheet h3 { margin: 18px 0 2px; font-size: 15px; font-weight: 600; color: var(--amber); }
+.sheet .txt { border: 0; background: none; color: var(--paper); font: inherit; min-height: 44px; padding: 0 8px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 4px; }
+#panel { right: max(16px, env(safe-area-inset-right)); width: 336px; }
+#panel :where(label) { display: grid; grid-template-columns: 7.2em 1fr 3.4em; align-items: center; min-height: 40px; gap: 8px; }
 #panel output { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; font-size: 14px; }
-#panel .txt { border: 0; background: none; color: var(--paper); font: inherit; min-height: 44px; padding: 0 8px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 4px; }
 #panel input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 40px; margin: 0; background: none; cursor: pointer; }
 #panel input[type=range]::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, var(--amber) var(--v, 50%), var(--moss) 0); }
 #panel input[type=range]::-moz-range-track { height: 6px; background: linear-gradient(90deg, var(--amber) var(--v, 50%), var(--moss) 0); }
@@ -82,10 +83,10 @@ body.bare #scene { cursor: none !important; }
 .seg { display: grid; grid-template-columns: 7.2em 1fr; align-items: center; gap: 8px; border: 0; margin: 0; padding: 0; min-height: 44px; }
 .seg legend { float: left; padding: 0; }
 .seg > div { display: flex; }
-#panel .seg label { display: grid; place-items: center; grid-template-columns: 1fr; flex: 1; min-height: 40px; background: var(--moss); cursor: pointer; position: relative; font-size: 14px; }
-#panel .seg label + label { margin-left: 2px; }
+.sheet .seg label { display: grid; place-items: center; grid-template-columns: 1fr; flex: 1; min-height: 40px; background: var(--moss); cursor: pointer; position: relative; font-size: 14px; }
+.sheet .seg label + label { margin-left: 2px; }
 .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-#panel .seg label:has(:checked) { background: var(--amber); color: var(--ink); font-weight: 600; }
+.sheet .seg label:has(:checked) { background: var(--amber); color: var(--ink); font-weight: 600; }
 .seg label:has(:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
 #panel label.sw { grid-template-columns: 1fr 48px; cursor: pointer; min-height: 44px; }
 .sw input { appearance: none; -webkit-appearance: none; width: 48px; height: 24px; margin: 0; background: var(--moss); cursor: pointer; position: relative; }
@@ -95,6 +96,85 @@ body.bare #scene { cursor: none !important; }
 #panel dl { margin: 6px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; }
 #panel dt { color: var(--paper); }
 #panel dd { margin: 0; color: var(--dim); }
+
+/* 動物狀態：名單一頁，每隻動物一頁 */
+#folk { left: max(16px, env(safe-area-inset-left)); width: 416px; }
+#folk header { padding-right: 12px; margin-bottom: 4px; }
+#folk header > span { flex: none; }
+#f-body > .txt { padding-left: 0; }
+#f-body { max-height: calc(100dvh - var(--base) - var(--hud) - 108px); }
+#folk p, .news { margin: 0; }
+.sx.f { color: #f6b6a6; }
+.sx.m { color: #86cbee; }
+.tip, #folk .sub { font-size: 14px; color: var(--dim); }
+#folk h3 .n { color: var(--dim); font-weight: 400; }
+.face { display: block; width: 68px; height: 56px; }
+.hs { width: 80px; height: 14px; vertical-align: -1px; }
+.who { display: grid; grid-template: "f n a" auto "f d v" auto / 68px 1fr auto; column-gap: 12px; row-gap: 1px; width: 100%; padding: 2px 8px 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.who .face { grid-area: f; }
+.who .nm { grid-area: n; align-self: end; }
+.who b { font-weight: 600; }
+.who .age { grid-area: a; align-self: end; text-align: right; font-size: 14px; }
+.who .do { grid-area: d; color: var(--dim); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .hs { grid-area: v; align-self: center; }
+.news { padding: 0; list-style: none; }
+.news button, .news p { display: block; width: 100%; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.news button { cursor: pointer; }
+.when { margin-left: 10px; font-size: 14px; color: var(--dim); white-space: nowrap; }
+.top { display: grid; grid-template-columns: 192px 1fr; gap: 16px; align-items: end; }
+.big { display: block; width: 192px; height: 156px; }
+.yrs { font-weight: 600; }
+.top .do { color: var(--dim); min-height: 1.5em; }
+.gone:is(canvas), .gone canvas { filter: grayscale(1) brightness(.7); }
+.life { margin: 14px 0; }
+.track { position: relative; display: flex; gap: 2px; }
+.track span { flex: 1 1 0; display: grid; place-items: center; height: 26px; font-size: 13px; background: #2f5c4a; }
+.track .p0 { background: #4d7a3a; }
+.track .p2 { background: #4b5a58; }
+.track i { position: absolute; left: 0; top: -5px; width: 4px; height: 36px; margin-left: -2px; background: var(--amber); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 5px 16px; margin: 0; }
+.facts dt { color: var(--dim); }
+.facts dd { margin: 0; }
+.facts .txt, .sub .txt { min-height: 0 !important; padding: 0 !important; }
+.acts { display: flex; gap: 8px; margin: 14px 0 4px; }
+.acts[hidden] { display: none; }
+.go { min-height: 44px; padding: 0 16px; border: 0; background: var(--moss); color: var(--paper); font: inherit; cursor: pointer; }
+.nick { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 14px 0 0; }
+.nick label { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 12px; }
+.nick input { width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: rgb(255 255 255 / .09); box-shadow: inset 0 -2px 0 var(--dim); color: inherit; font: inherit; font-size: 16px; }
+.nick input::placeholder { color: var(--dim); opacity: 1; }
+#bub-b .nick { width: 264px; margin: 6px 8px 8px; }
+#bub-b .nick .go { padding: 0 12px; }
+.tree { position: relative; padding: 4px 0 2px 14px; }
+.tree svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.gen { display: flex; justify-content: center; gap: 4px; margin-bottom: 26px; }
+.gen.two { gap: 48px; }
+.gen.wide { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 0; }
+.tree > :last-child { margin-bottom: 0; }
+.kin { display: grid; justify-items: center; align-content: start; width: 84px; padding: 2px 0 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 1.35; text-align: center; cursor: pointer; }
+.kin .rel { font-size: 13px; color: var(--dim); white-space: nowrap; }
+.kin.self { cursor: default; background: rgb(255 207 92 / .15); }
+.kin.self .rel { color: var(--amber); }
+.ln { fill: none; stroke: #5f8f7e; stroke-width: 2; shape-rendering: crispEdges; }
+.ht { fill: #ee5a68; shape-rendering: crispEdges; }
+@media (hover: hover) { .who:hover, .news button:hover, button.kin:hover { background: rgb(255 255 255 / .07); } .go:hover { background: #315c51; } }
+body.folk #lift { left: calc(max(16px, env(safe-area-inset-left)) + 430px); }
+
+/* 點動物：跟著牠頭頂走的小選單。tag 是游標旁的小字 */
+#bubble { position: fixed; left: 0; top: 0; padding: 10px 8px 4px 16px; }
+#bubble[hidden] { display: none; }
+#bubble::before, #tag::before { background: rgb(13 27 26 / .93); }
+#bubble p { margin: 0; white-space: nowrap; }
+#bub-1 { display: flex; align-items: center; gap: 14px; padding-right: 8px; }
+#bub-n { font-size: 16px; font-weight: 600; }
+#bub-h { width: 80px; height: 14px; }
+#bub-h[hidden] { display: none; }
+#bub-s { font-size: 14px; color: var(--dim); padding-right: 8px; }
+#bub-b { display: flex; margin-left: -8px; }
+#bub-b button { border: 0; background: none; color: var(--amber); font: inherit; min-height: 44px; padding: 0 9px; cursor: pointer; white-space: nowrap; }
+#tag { position: fixed; left: 0; top: 0; padding: 3px 10px; font-size: 14px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
+#tag.on { opacity: 1; }
+@media (hover: hover) { #bub-b button:hover { color: var(--paper); } }
 
 /* 載入 */
 #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--ink); transition: opacity .9s; }
@@ -106,15 +186,19 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
 @media (max-width: 760px) {
   #hud { flex-wrap: wrap; width: 368px; max-width: calc(100vw - 8px); justify-content: flex-start; }
   #weathers, #tools { display: contents; }
-  #hud button { width: 12.5%; }
+  #hud button { width: 11.111%; }
 }
-@media (max-width: 480px) { #panel { left: 8px; right: 8px; width: auto; } }
+/* 動物狀態視窗打開時，提示移到剩下的那塊；再窄就先不顯示，視窗裡的「最近的事」也看得到 */
+@media (min-width: 680px) { body.folk #hint, body.folk #toast { left: calc(50% + 216px); width: max-content; max-width: calc(100vw - 464px); box-sizing: border-box; white-space: normal; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } }
+@media (max-width: 679px) { body.folk #hint, body.folk #toast { display: none; } }
+@media (max-width: 859px) { body.folk #lift { opacity: 0; pointer-events: none; } }
+@media (max-width: 480px) { #panel, #folk { left: 8px; right: 8px; width: auto; } .top { grid-template-columns: 128px 1fr; } .big { width: 128px; height: 104px; } .kin { width: 76px; } }
 @media (max-height: 460px) { :root { --base: 6px; } #aside { padding-top: 4px; gap: 6px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01s !important; } }
 </style>
 </head>
 <body class="loading">
-<canvas id="scene" role="img" aria-label="一片像素風格的森林：草地、池塘、瀑布與遠山，天氣會自己改變，小動物在裡面走動；鏡頭可以從平視升到俯視"></canvas>
+<canvas id="scene" role="img" aria-label="一片像素風格的森林：草地、池塘、瀑布與遠山，大樹旁有一間小木屋；小動物在林間走動，點一下可以摸摸牠們，天氣會自己改變，鏡頭可以從平視升到俯視"></canvas>
 
 <div id="sign" aria-hidden="true">
   <canvas id="glyphs" width="1" height="1"></canvas>
@@ -125,9 +209,16 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
 <p id="hint" class="slab"><span id="hint-t">點一下畫面，開啟聲音</span></p>
 <p id="toast" class="slab" role="status"></p>
 
+<div id="tag" class="slab" aria-hidden="true"></div>
+<div id="bubble" class="slab" role="group" aria-label="可以做的事" hidden>
+  <div id="bub-1"><p id="bub-n"></p><canvas id="bub-h" role="img" width="40" height="7"></canvas></div>
+  <p id="bub-s"></p>
+  <div id="bub-b"></div>
+</div>
+
 <div id="lift" class="slab" role="slider" tabindex="0" aria-label="鏡頭高度" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="平視" data-tip="鏡頭高度"><canvas id="lift-c" width="22" height="92"></canvas></div>
 
-<section id="panel" class="slab" aria-labelledby="p-title" hidden>
+<section id="panel" class="slab sheet" aria-labelledby="p-title" hidden>
   <div class="scroll">
     <header><h2 id="p-title">設定</h2><button type="button" class="txt" id="p-close">關閉</button></header>
     <h3>聲音</h3>
@@ -150,13 +241,16 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
     <label class="sw" for="s-cam">自動運鏡<input id="s-cam" type="checkbox" data-k="cam"></label>
     <h3>操作</h3>
     <dl>
+      <dt>點小屋</dt><dd>進屋，屋裡的家具也能點</dd>
+      <dt>點動物</dt><dd>摸摸、餵食、取名字、看族譜</dd>
+      <dt>點樹、花、樹叢</dt><dd>搖樹、摘花、採莓果</dd>
+      <dt>點地面、池塘</dt><dd>撒種子、餵魚和鴨子</dd>
       <dt>移動滑鼠</dt><dd>帶起一陣風，撥動草葉</dd>
-      <dt>點地面或池塘</dt><dd>撒種子，等動物來吃</dd>
-      <dt>點動物、樹葉</dt><dd>看看牠們的反應</dd>
       <dt>上下拖曳</dt><dd>升降鏡頭，從平視到俯視</dd>
       <dt>左右拖曳</dt><dd>平移鏡頭</dd>
       <dt>方向鍵、滾輪</dt><dd>同樣能升降與平移</dd>
       <dt>Shift＋滾輪</dt><dd>改變對焦的遠近</dd>
+      <dt>C、E</dt><dd>動物狀態、進出小屋</dd>
       <dt>空白鍵</dt><dd>隨機換一種天氣</dd>
       <dt>M、F、H</dt><dd>聲音、全螢幕、隱藏介面</dd>
     </dl>
@@ -164,9 +258,15 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
   </div>
 </section>
 
+<section id="folk" class="slab sheet" aria-labelledby="f-title" hidden>
+  <header><h2 id="f-title" tabindex="-1">動物狀態</h2><span><button type="button" class="txt" id="f-back" hidden>回到名單</button><button type="button" class="txt" id="f-close">關閉</button></span></header>
+  <div class="scroll" id="f-body"></div>
+</section>
+
 <nav id="hud" class="slab" aria-label="場景控制">
   <div id="weathers" role="group" aria-label="天氣"></div>
   <div id="tools">
+    <button type="button" id="b-folk" data-tip="動物狀態" aria-label="動物狀態" aria-expanded="false" aria-controls="folk"></button>
     <button type="button" id="b-dice" data-tip="隨機輪播" aria-label="隨機輪播天氣"></button>
     <button type="button" id="b-sound" data-tip="開啟聲音" aria-label="開啟聲音"></button>
     <button type="button" id="b-tune" data-tip="設定" aria-label="設定" aria-expanded="false" aria-controls="panel"></button>
