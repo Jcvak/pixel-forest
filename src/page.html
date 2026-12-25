@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>像素森林</title>
+<meta name="claude:search" content="像素動畫風格的 2.5D 森林場景，鏡頭可以從平視一路升到樹冠上方俯視，有層層前後景、景深、光束與空氣粒子，草木、藤蔓、池水都隨風擺動，小動物在整片林地上自由走動。十二種天氣隨機輪播：晴天、清晨、夕陽、陰天、刮風、雨天、雷雨、彩虹、濃霧、下雪、夜晚、極光。觀看者可以用滑鼠帶起風、撒種子餵小動物、拖曳平移或升降鏡頭，並聽到即時合成的環境音。A pixel art forest ambience scene with a camera that rises from eye level to a bird's-eye view, weather, wildlife and generative sound.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1b1a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23264f43' d='M7 1h2v2h1v2h1v2h1v2h1v2h1v2H2v-2h1V9h1V7h1V5h1V3h1z'/%3E%3Cpath fill='%2386b85c' d='M7 1h1v2H7zM6 3h1v2H6zM5 5h2v2H5zM4 7h2v2H4zM3 9h3v2H3z'/%3E%3Cpath fill='%237a5236' d='M7 13h2v3H7z'/%3E%3C/svg%3E">
+<style>
+/* 松影、苔、紙白、琥珀、朱印 */
+:root { --ink: #0d1b1a; --moss: #24443c; --paper: #eff6e6; --amber: #ffcf5c; --dim: #a9c0b4; --px: 3px; --base: max(18px, calc(env(safe-area-inset-bottom) + 8px)); --hud: 58px; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); color: var(--paper); font: 15px/1.5 "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: none; user-select: none; -webkit-user-select: none; }
+#scene.drag { cursor: move !important; }
+canvas { image-rendering: pixelated; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+
+/* 底色一律畫在 ::before，邊角切成像素階梯，外層就不會裁掉提示文字 */
+.slab { position: relative; isolation: isolate; }
+.slab::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(13 27 26 / .8); --n: 4px; clip-path: polygon(0 calc(var(--n)*2), var(--n) calc(var(--n)*2), var(--n) var(--n), calc(var(--n)*2) var(--n), calc(var(--n)*2) 0, calc(100% - var(--n)*2) 0, calc(100% - var(--n)*2) var(--n), calc(100% - var(--n)) var(--n), calc(100% - var(--n)) calc(var(--n)*2), 100% calc(var(--n)*2), 100% calc(100% - var(--n)*2), calc(100% - var(--n)) calc(100% - var(--n)*2), calc(100% - var(--n)) calc(100% - var(--n)), calc(100% - var(--n)*2) calc(100% - var(--n)), calc(100% - var(--n)*2) 100%, calc(var(--n)*2) 100%, calc(var(--n)*2) calc(100% - var(--n)), var(--n) calc(100% - var(--n)), var(--n) calc(100% - var(--n)*2), 0 calc(100% - var(--n)*2)); }
+
+/* 題款 */
+#sign { position: fixed; top: max(5vh, calc(env(safe-area-inset-top) + 20px)); right: max(4vw, calc(env(safe-area-inset-right) + 18px)); display: flex; flex-direction: row-reverse; gap: calc(var(--px) * 3); align-items: flex-start; pointer-events: none; }
+#glyphs { display: block; }
+#aside { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: calc(var(--px) * 9); opacity: 0; transition: opacity .7s; }
+#sign.on #aside { opacity: 1; transition-delay: .55s; }
+#note { margin: 0; writing-mode: vertical-rl; font-size: clamp(16px, 2.1vh, 20px); font-weight: 500; letter-spacing: .3em; line-height: 1.2; text-shadow: 1px 1px 0 rgb(10 26 28 / .85), 0 0 10px rgb(10 26 28 / .75), 0 0 3px rgb(10 26 28 / .6); }
+#seal { width: 40px; height: 40px; }
+
+/* 工具列 */
+#hud { position: fixed; left: 50%; bottom: var(--base); translate: -50% 0; display: flex; padding: 6px 8px; transition: opacity .35s; }
+#weathers, #tools { display: flex; }
+#tools { margin-left: 14px; }
+#hud button { position: relative; width: 44px; height: 46px; padding: 0 0 4px; border: 0; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; font: inherit; }
+#hud button canvas { width: 32px; height: 32px; opacity: .82; transition: translate .12s steps(2); }
+#hud button:hover canvas, #hud button[aria-pressed=true] canvas, #hud button[aria-expanded=true] canvas { opacity: 1; }
+#hud button:hover canvas { translate: 0 -2px; }
+#hud button:active canvas { translate: 0 2px; }
+#hud button i { position: absolute; left: 7px; bottom: 2px; height: 2px; width: 0; background: var(--amber); }
+#hud button[aria-pressed=true]:not(#b-sound)::before { content: ""; position: absolute; inset: 0 1px 5px; background: rgb(255 255 255 / .1); z-index: -1; }
+#b-dice[aria-pressed=true]::after { box-shadow: none; }
+#hud button::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 12px); left: 50%; translate: -50% 0; padding: 3px 9px; white-space: nowrap; font-size: 14px; background: rgb(13 27 26 / .9); color: var(--paper); opacity: 0; pointer-events: none; }
+#hud button:focus-visible::after { opacity: 1; }
+@media (hover: hover) { #hud button:hover::after { opacity: 1; } }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+body.idle :is(#hud, #lift), body.bare :is(#hud, #lift), body.loading :is(#hud, #lift) { opacity: 0; pointer-events: none; }
+body.bare #scene { cursor: none !important; }
+
+/* 鏡頭高度：小鳥停在松樹上的位置 */
+#lift { position: fixed; left: max(16px, env(safe-area-inset-left)); top: calc((100dvh - var(--hud) - var(--base)) / 2); translate: 0 -50%; padding: 6px 2px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; transition: opacity .35s; }
+#lift canvas { display: block; width: 44px; height: 184px; }
+#lift::after { content: attr(data-tip); position: absolute; left: calc(100% + 12px); top: 50%; translate: 0 -50%; padding: 3px 9px; white-space: nowrap; font-size: 14px; background: rgb(13 27 26 / .9); opacity: 0; pointer-events: none; }
+#lift:focus-visible::after { opacity: 1; }
+@media (hover: hover) { #lift:hover::after { opacity: 1; } }
+
+/* 提示 */
+/* --hud 是工具列的實際高度（由程式更新），一排或兩排都不會蓋到提示與面板 */
+#hint, #toast { position: fixed; left: 50%; bottom: calc(var(--base) + var(--hud) + 14px); translate: -50% 0; margin: 0; padding: 8px 16px; font-size: 15px; white-space: nowrap; opacity: 0; transition: opacity .3s; pointer-events: none; }
+#hint { display: flex; align-items: center; gap: 10px; }
+#hint .hand { width: 32px; height: 32px; margin: -6px 0; }
+#hint.on, #toast.on { opacity: 1; }
+#toast { bottom: calc(var(--base) + var(--hud) + 64px); }
+
+/* 設定 */
+#panel { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(var(--base) + var(--hud) + 12px); width: 336px; padding: 14px 8px 14px 20px; }
+#panel[hidden] { display: none; }
+#panel::before { background: rgb(13 27 26 / .93); }
+.scroll { max-height: calc(100dvh - var(--base) - var(--hud) - 56px); overflow-y: auto; padding-right: 12px; scrollbar-width: thin; scrollbar-color: var(--moss) transparent; }
+#panel header { display: flex; justify-content: space-between; align-items: center; }
+#panel h2 { margin: 0; font-size: 18px; font-weight: 600; }
+#panel h3 { margin: 18px 0 2px; font-size: 15px; font-weight: 600; color: var(--amber); }
+#panel label { display: grid; grid-template-columns: 7.2em 1fr 3.4em; align-items: center; min-height: 40px; gap: 8px; }
+#panel output { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; font-size: 14px; }
+#panel .txt { border: 0; background: none; color: var(--paper); font: inherit; min-height: 44px; padding: 0 8px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 4px; }
+#panel input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 40px; margin: 0; background: none; cursor: pointer; }
+#panel input[type=range]::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, var(--amber) var(--v, 50%), var(--moss) 0); }
+#panel input[type=range]::-moz-range-track { height: 6px; background: linear-gradient(90deg, var(--amber) var(--v, 50%), var(--moss) 0); }
+#panel input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; margin-top: -8px; background: var(--paper); border: 0; border-radius: 0; clip-path: polygon(0 2px, 2px 2px, 2px 0, 12px 0, 12px 2px, 14px 2px, 14px 20px, 12px 20px, 12px 22px, 2px 22px, 2px 20px, 0 20px); }
+#panel input[type=range]::-moz-range-thumb { width: 14px; height: 22px; background: var(--paper); border: 0; border-radius: 0; }
+.seg { display: grid; grid-template-columns: 7.2em 1fr; align-items: center; gap: 8px; border: 0; margin: 0; padding: 0; min-height: 44px; }
+.seg legend { float: left; padding: 0; }
+.seg > div { display: flex; }
+#panel .seg label { display: grid; place-items: center; grid-template-columns: 1fr; flex: 1; min-height: 40px; background: var(--moss); cursor: pointer; position: relative; font-size: 14px; }
+#panel .seg label + label { margin-left: 2px; }
+.seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+#panel .seg label:has(:checked) { background: var(--amber); color: var(--ink); font-weight: 600; }
+.seg label:has(:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
+#panel label.sw { grid-template-columns: 1fr 48px; cursor: pointer; min-height: 44px; }
+.sw input { appearance: none; -webkit-appearance: none; width: 48px; height: 24px; margin: 0; background: var(--moss); cursor: pointer; position: relative; }
+.sw input::before { content: ""; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; background: var(--dim); transition: translate .15s steps(3); }
+.sw input:checked { background: var(--amber); }
+.sw input:checked::before { translate: 24px 0; background: var(--ink); }
+#panel dl { margin: 6px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; }
+#panel dt { color: var(--paper); }
+#panel dd { margin: 0; color: var(--dim); }
+
+/* 載入 */
+#boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--ink); transition: opacity .9s; }
+#boot canvas { width: 192px; height: 192px; }
+#boot p { margin: 0; max-width: 24em; text-align: center; font-size: 16px; color: var(--dim); }
+body:not(.loading) #boot { opacity: 0; pointer-events: none; }
+#boot.err { opacity: 1 !important; pointer-events: auto !important; }
+
+@media (max-width: 760px) {
+  #hud { flex-wrap: wrap; width: 368px; max-width: calc(100vw - 8px); justify-content: flex-start; }
+  #weathers, #tools { display: contents; }
+  #hud button { width: 12.5%; }
+}
+@media (max-width: 480px) { #panel { left: 8px; right: 8px; width: auto; } }
+@media (max-height: 460px) { :root { --base: 6px; } #aside { padding-top: 4px; gap: 6px; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01s !important; } }
+</style>
+</head>
+<body class="loading">
+<canvas id="scene" role="img" aria-label="一片像素風格的森林：草地、池塘、瀑布與遠山，天氣會自己改變，小動物在裡面走動；鏡頭可以從平視升到俯視"></canvas>
+
+<div id="sign" aria-hidden="true">
+  <canvas id="glyphs" width="1" height="1"></canvas>
+  <div id="aside"><p id="note"></p><canvas id="seal" width="20" height="20"></canvas></div>
+</div>
+<p id="say" class="vh" aria-live="polite"></p>
+
+<p id="hint" class="slab"><span id="hint-t">點一下畫面，開啟聲音</span></p>
+<p id="toast" class="slab" role="status"></p>
+
+<div id="lift" class="slab" role="slider" tabindex="0" aria-label="鏡頭高度" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="平視" data-tip="鏡頭高度"><canvas id="lift-c" width="22" height="92"></canvas></div>
+
+<section id="panel" class="slab" aria-labelledby="p-title" hidden>
+  <div class="scroll">
+    <header><h2 id="p-title">設定</h2><button type="button" class="txt" id="p-close">關閉</button></header>
+    <h3>聲音</h3>
+    <label>音量<input id="s-vol" type="range" min="0" max="100" data-k="vol" data-u="%"><output></output></label>
+    <label>風與樹葉<input id="s-wind" type="range" min="0" max="150" data-k="wind_" data-u="%"><output></output></label>
+    <label>雨與流水<input id="s-water" type="range" min="0" max="150" data-k="water" data-u="%"><output></output></label>
+    <label>動物<input id="s-animal" type="range" min="0" max="150" data-k="animal" data-u="%"><output></output></label>
+    <h3>畫面</h3>
+    <fieldset class="seg"><legend>鏡頭</legend><div>
+      <label><input type="radio" name="lens" id="l-wide" value="288" data-k="lens">全景</label>
+      <label><input type="radio" name="lens" id="l-mid" value="230" data-k="lens">近景</label>
+      <label><input type="radio" name="lens" id="l-close" value="180" data-k="lens">特寫</label>
+    </div></fieldset>
+    <label>景深<input id="s-dof" type="range" min="0" max="160" data-k="dof" data-u="%"><output></output></label>
+    <label>光束<input id="s-shaft" type="range" min="0" max="160" data-k="shafts" data-u="%"><output></output></label>
+    <label>空氣粒子<input id="s-dust" type="range" min="0" max="200" data-k="dust" data-u="%"><output></output></label>
+    <h3>森林</h3>
+    <label>風力<input id="s-force" type="range" min="0" max="250" data-k="wind" data-u="%"><output></output></label>
+    <label>換天氣間隔<input id="s-hold" type="range" min="15" max="180" step="1" data-k="hold" data-u=" 秒"><output></output></label>
+    <label class="sw" for="s-cam">自動運鏡<input id="s-cam" type="checkbox" data-k="cam"></label>
+    <h3>操作</h3>
+    <dl>
+      <dt>移動滑鼠</dt><dd>帶起一陣風，撥動草葉</dd>
+      <dt>點地面或池塘</dt><dd>撒種子，等動物來吃</dd>
+      <dt>點動物、樹葉</dt><dd>看看牠們的反應</dd>
+      <dt>上下拖曳</dt><dd>升降鏡頭，從平視到俯視</dd>
+      <dt>左右拖曳</dt><dd>平移鏡頭</dd>
+      <dt>方向鍵、滾輪</dt><dd>同樣能升降與平移</dd>
+      <dt>Shift＋滾輪</dt><dd>改變對焦的遠近</dd>
+      <dt>空白鍵</dt><dd>隨機換一種天氣</dd>
+      <dt>M、F、H</dt><dd>聲音、全螢幕、隱藏介面</dd>
+    </dl>
+    <button type="button" class="txt" id="p-reset" style="margin:10px 0 0 -8px">恢復預設值</button>
+  </div>
+</section>
+
+<nav id="hud" class="slab" aria-label="場景控制">
+  <div id="weathers" role="group" aria-label="天氣"></div>
+  <div id="tools">
+    <button type="button" id="b-dice" data-tip="隨機輪播" aria-label="隨機輪播天氣"></button>
+    <button type="button" id="b-sound" data-tip="開啟聲音" aria-label="開啟聲音"></button>
+    <button type="button" id="b-tune" data-tip="設定" aria-label="設定" aria-expanded="false" aria-controls="panel"></button>
+    <button type="button" id="b-full" data-tip="全螢幕" aria-label="全螢幕"></button>
+  </div>
+</nav>
+
+<div id="boot" role="status"><canvas id="sapling" width="48" height="48"></canvas><p id="bootmsg">種樹中</p></div>
+
+<!--SCRIPTS-->
+</body>
+</html>
