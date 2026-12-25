@@ -106,7 +106,7 @@ const Gmap = {
 };
 
 /* ───────── 植物與物件 ───────── */
-const F_FLIP = 1, F_BASE = 8, F_NODAP = 16, F_NOSNOW = 32;
+const F_FLIP = 1, F_BASE = 8, F_NODAP = 16, F_NOSNOW = 32, F_CYL = 2048;
 /* (x, z) 是地面位置，up 是平視時錨點離地的像素高度。
    mode：0 平移、1 直立擺動、2 橫枝上下擺、3 懸垂
    sq：0 小植物（俯視時稍微壓扁）、1 高大的立面（完整透視）、2 圓團（不壓扁）、3 平貼地面
@@ -126,6 +126,7 @@ function addTree(trunk, x, z, o) {
   const tr = { x, z, trunk: t, parts: [] }; World.trees.push(tr); tr.at = (up) => (o.flip ? -1 : 1) * trunk.cxAt(up); World.block.push([x, z, (trunk.rAt ? trunk.rAt(4) : 10) * 1.25 / t.p0 + 3]);
   for (const [ref, dx, up, front] of o.crown ?? []) {
     const p = plant(ref, x + (tr.at(up) + dx) / t.p0, z, { up, mode: 0, f: R.range(0.5, 0.85), zeta: 0.09, amp: o.camp ?? 4, fl: o.fl ?? 1, par: t, hk: up / trunk.ay, ca: R.range(0.6, 1), sa: R.range(-0.7, 0.7), zb: front ? 0.05 : -0.05, flip: R() < 0.5, cast: 1, push: 0.25, kind: 'cluster', sag: 2, sq: 2, tl: o.tl });
+    p.dz = ((trunk.rAt ? trunk.rAt(up) : 8) + ref.h * 0.28) * (front ? 1 : -1); // 在樹幹的前面或後面多遠
     tr.parts.push(p); World.clusters.push(p);
   }
   return tr;

@@ -95,35 +95,35 @@ function genTrunk(r, o) {
   const rAt = (y) => { const k = clamp((yb - y) / o.h); return lerp(o.r0, o.r1, Math.pow(k, 0.8)) + flare * Math.exp(-Math.max(0, yb - y) / fk) + (vnoise(y * 0.06, seed, 4) - 0.5) * o.r0 * 0.12; };
   const mat = o.mat ?? M.bark, cw = o.cw ?? 6, ch = o.ch ?? 15, birch = o.kind === 'birch';
   const mossAmt = o.moss ?? 0;
-  const surf = (x, y, u, au, v) => {
+  const surf = (x, y, u, au, v, th) => { // th 有值時是展開圖：nx 只存樹皮起伏，圓柱的曲面由著色器加上
+    const wrap = th !== undefined, cu = wrap ? 0 : u;
     let nx, ny = -0.04, s, m = mat, t = 0, id = hash2(x, y, seed);
     if (birch) {
-      nx = u * 0.92; s = 0.94 + (vnoise(au * 0.3, v * 0.08, seed) - 0.5) * 0.18;
+      nx = cu * 0.92; s = 0.94 + (vnoise(au * 0.3, v * 0.08, seed) - 0.5) * 0.18;
       const row = Math.floor(v / 5.5), rv = v - row * 5.5, h0 = hash2(row, 1, seed);
-      const c = (h0 - 0.5) * 2, wl = 0.12 + 0.5 * hash2(row, 2, seed);
-      if (rv < 1.2 && Math.abs(u - c) < wl * 0.8 && h0 > 0.12) { m = M.birchMark; s = 0.9; }
+      const c = (h0 - 0.5) * 2, wl = 0.12 + 0.5 * hash2(row, 2, seed), uu = wrap && Math.abs(th) > 1.45 ? th - Math.sign(th) * 2.4 : u;
+      if (rv < 1.2 && Math.abs(uu - c) < wl * 0.8 && h0 > 0.12) { m = M.birchMark; s = 0.9; }
       else if (vnoise(au * 0.35 + 9, v * 0.035, seed + 3) > 0.8) { m = M.birchMark; s = 0.75; }
       const base = clamp((v - (yb - 26)) / 26); if (vnoise(au * 0.4, v * 0.12, seed + 5) < base * 0.75) { m = M.birchMark; s = 0.8; }
     } else {
       const [dn, ao] = barkAt(au, v, seed, cw, ch);
-      nx = u * 0.9 + dn * (1 - Math.abs(u) * 0.7); s = ao;
+      nx = wrap ? dn : u * 0.9 + dn * (1 - Math.abs(u) * 0.7); s = ao;
     }
     if (mossAmt > 0) {
       const base = clamp(1 - (yb - v) / (o.h * 0.34)), side = clamp(-u * 0.7 + 0.25);
       const n = fbm(x * 0.085, v * 0.05, 3, seed + 8);
       if (n + base * 0.42 + side * 0.22 > 1.14 - mossAmt * 0.42) {
-        m = M.moss; const g = hash2(x, y, 5); ny = -0.3 + (vnoise(x * 0.4, y * 0.4, 3) - 0.5) * 0.9; nx = u * 0.75 + (g - 0.5) * 0.3; s = 0.72 + g * 0.3;
+        m = M.moss; const g = hash2(x, y, 5); ny = -0.3 + (vnoise(x * 0.4, y * 0.4, 3) - 0.5) * 0.9; nx = cu * 0.75 + (g - 0.5) * 0.3; s = 0.72 + g * 0.3;
       }
     }
     // 圓柱邊緣輕微壓暗，讓樹幹從背景中分離
-    s *= 1 - Math.pow(Math.abs(u), 5) * 0.35;
+    if (!wrap) s *= 1 - Math.pow(Math.abs(u), 5) * 0.35;
     return [m, nx, ny, s, t, id];
   };
-  const rootStroke = (sd, len, yEnd, r0) => {
+  const rootStroke = (sd, len, yEnd, r0, T = S, at = null) => {
     if (o.bare) return;
-    const x0 = cxAt(yb) + sd * o.r0 * 0.72, y0 = yb - lerp(5, 15, Math.abs(sd)) * (o.r0 / 28);
-    const x1 = cxAt(yb) + sd * (o.r0 + len), y1 = yb + yEnd;
-    stroke(S, quad([x0, y0], [lerp(x0, x1, 0.45), lerp(y0, y1, 0.75)], [x1, y1]), (t) => lerp(r0, 1.0, Math.pow(t, 0.75)), (t, k, l) => {
+    const y0 = yb - lerp(5, 15, Math.min(1, Math.abs(sd))) * (o.r0 / 28), y1 = yb + yEnd, x0 = at ? at[0] : cxAt(yb) + sd * o.r0 * 0.72, x1 = at ? at[1] : cxAt(yb) + sd * (o.r0 + len);
+    stroke(T, quad([x0, y0], [lerp(x0, x1, 0.45), lerp(y0, y1, 0.75)], [x1, y1]), (t) => lerp(r0, 1.0, Math.pow(t, 0.75)), (t, k, l) => {
       const [dn, ao] = barkAt(k * r0 + 40 * sd, l, seed + 3, Math.max(3, cw * 0.7), ch);
       const mossy = mossAmt > 0 && k < 0.1 && vnoise(l * 0.12, sd * 5, seed) < mossAmt * 0.9 && Math.abs(k) < 0.95;
       return mossy ? [M.moss, 0.8 + hash2(l * 2, k * 8, 3) * 0.3, 0] : [mat, ao * (1 - clamp(k) * 0.35), dn * 0.4];
@@ -150,6 +150,7 @@ function genTrunk(r, o) {
       else if (d2 < 1) S.put(hx + x, hy + y, mat, -x / a * 0.55, -y / b * 0.55, 1.02 - clamp(y / b) * 0.05, 0, 0);
     }
   }
+  const ivy = [];
   if (o.ivy) {
     // 沿樹幹攀爬的常春藤
     for (let v = 0; v < o.ivy; v++) {
@@ -157,13 +158,34 @@ function genTrunk(r, o) {
       for (let y = yb - 1; y > top; y -= 1.6) {
         u = clamp(u + n1(y * 0.05 + ph, v) * 0.05, -0.85, 0.85);
         const x = cxAt(y) + u * rAt(y), k = (yb - y) / (yb - top);
-        S.put(x, y, M.barkDark, u, 0, 0.6);
-        if (r() < 0.95 - k * 0.45) leafStamp(S, x + r.range(-3.5, 3.5), y + r.range(-1.5, 1.5), r.range(0.3, 2.8), r.range(3.4, 5), r.range(2.6, 3.4), r() < 0.3 ? M.leafA : M.ivy, u * 0.7 + r.range(-0.3, 0.3), r.range(-0.5, 0.2), r.range(0.75, 1.08), 0.5, r());
+        S.put(x, y, M.barkDark, u, 0, 0.6); let L = null;
+        if (r() < 0.95 - k * 0.45) { L = [r.range(-3.5, 3.5), r.range(-1.5, 1.5), r.range(0.3, 2.8), r.range(3.4, 5), r.range(2.6, 3.4), r() < 0.3 ? M.leafA : M.ivy, r.range(-0.3, 0.3), r.range(-0.5, 0.2), r.range(0.75, 1.08), 0.5, r()]; leafStamp(S, x + L[0], y + L[1], L[2], L[3], L[4], L[5], u * 0.7 + L[6], ...L.slice(7)); }
+        ivy.push([v, y, Math.asin(u), L]);
       }
     }
   }
   bakeSnow(S, { depth: 4, gap: 2, face: 0.35, seed });
-  return { S, ax: cx0, ay: yb, cxAt: (up) => cxAt(yb - up) - cx0, rAt: (up) => rAt(yb - up) };
+  return { S, ax: cx0, ay: yb, cxAt: (up) => cxAt(yb - up) - cx0, rAt: (up) => rAt(yb - up), cyl: unrollTrunk() };
+
+  /* 樹皮展開圖：繞著樹幹一整圈，每一列的弧長等於該高度的半徑乘上角度，正面 (角度 0) 與上面的圖相同。
+     繪製時依鏡頭方位決定露出哪一面，樹幹就有真正的厚度。左邊另放往兩側伸的根，中間一欄記錄每一列的中心與半徑 */
+  function unrollTrunk() {
+    const TM = 2.95, H = S.h + 6, rows = []; let rm = 0;
+    for (let y = 0; y < H; y++) { const yy = Math.min(y, yb), k = o.bare && y > yb ? Math.sqrt(Math.max(0.02, 1 - ((y - yb) / below) ** 2)) : 1, rr = rAt(yy) * k; rows.push([cxAt(yy), rr]); rm = Math.max(rm, rr); }
+    let a = S.w, b = 0; for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) if (S.m[y * S.w + x]) { a = Math.min(a, x); b = Math.max(b, x); } a = Math.max(0, a - 4); const wf = Math.min(S.w, b + 5) - a;
+    const cu = Math.ceil(TM * rm) + 1, U = new Spr(cu * 2, H), K = new Spr(S.w, H);
+    for (let y = 0; y < (o.bare ? yb + below : yb + 2); y++) { const [c, rr] = rows[y]; for (let x = 0; x < U.w; x++) {
+      const arc = x + 0.5 - cu, th = arc / rr; if (Math.abs(th) > TM) continue; const u = Math.sin(th), q = surf(Math.floor(c + arc), y, u, arc, y, th); if (y > yb && o.bare) q[3] *= 0.86; U.put(x, y, ...q); } }
+    // 根：兩側的留在平面上，前方與背面的畫在樹皮上，跟著一起轉
+    const r1 = rAt(yb), arcOf = (v) => Math.asin(clamp(v / r1, -0.97, 0.97)) * r1; for (const q of roots) if (Math.abs(q[0]) > 0.55) rootStroke(...q, K); else rootStroke(...q, U, [cu + arcOf(q[0] * o.r0 * 0.72), cu + arcOf(q[0] * (o.r0 + q[1]))]);
+    if (nr > 2) for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { const g = hash2(i, sd, seed), t0 = sd * lerp(1.15, 2.7, (i + g * 0.7) / 3), t1 = t0 + (hash2(sd, i, seed) - 0.5) * 0.5; rootStroke(sd * 0.4, 0, lerp(below - 3, 3, g), o.r0 * lerp(0.24, 0.34, g), U, [cu + t0 * r1, cu + t1 * r1]); }
+    if (o.hole) { const hy = yb - o.hole.y, hx = cu + (o.hole.x || 0), p = o.hole.rx, q = o.hole.ry; for (let y = -q - 4; y <= q + 4; y++) for (let x = -p - 4; x <= p + 4; x++) { const d = Math.hypot(x / p, y / q), d2 = Math.hypot(x / (p + 2.6), y / (q + 3)); if (d < 1) U.put(hx + x, hy + y, M.dark, 0.3, 0.5, 0.12 + clamp(y / q) * 0.22, 0, 0); else if (d2 < 1) U.put(hx + x, hy + y, mat, -x / p * 0.55, -y / q * 0.55, 1.02 - clamp(y / q) * 0.05, 0, 0); } }
+    // 藤也爬到背面：每一條在另一側再長一條
+    for (const back of [1, 0]) for (const [v, y, t0, L] of ivy) { const th = back ? t0 + (v % 2 ? -2.05 : 2.05) : t0; if (Math.abs(th) > TM - 0.1 || (back && y < yb - o.h * (0.28 + 0.13 * v))) continue; const x = cu + th * rows[Math.floor(y)][1]; U.put(x, y, M.barkDark, 0, 0, 0.6); if (L) leafStamp(U, x + L[0], y + L[1], ...L.slice(2)); }
+    bakeSnow(U, { depth: 4, gap: 2, face: 0.35, seed }); bakeSnow(K, { depth: 4, gap: 2, face: 0.35, seed });
+    const B = new Spr(wf + 1 + U.w, H); for (const k of ['m', 'nx', 'ny', 's', 't', 'id', 'sn']) for (let y = 0; y < H; y++) { for (let x = 0; x < wf; x++) B[k][y * B.w + x] = K[k][y * K.w + x + a]; for (let x = 0; x < U.w; x++) B[k][y * B.w + wf + 1 + x] = U[k][y * U.w + x]; }
+    return { S: B, wf, cu, ax: Math.floor(cx0) - a, ay: yb, rows: rows.map(([c, rr]) => [c - a, rr]) };
+  }
 }
 
 /* ── 從上方看的板根：接在樹幹底部，往兩側與前方伸展，越遠越細，最後沒入草裡（後方的會被樹幹擋住，不畫） ── */

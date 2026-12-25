@@ -36,6 +36,9 @@ function homo(p, ex, up) {
   const C = CAM, z = p.z, B = DIST - z * C.c, zs = z * C.s - C.y, W1 = B * SIN0 - C.s * p.A, w0 = B * p.E + up * W1; if (B < 36 || w0 < 36 * p.E) return false;
   const inv = DIST / w0, lp = p.E * inv, dx = p.x - C.x + ex / p.p0; HM.X = C.xc + dx * lp; HM.Y = C.yc + (zs * p.E + up * (zs * SIN0 - C.c * p.A)) * inv; HM.p = lp; HM.kx = lp / p.p0; HM.ky = (C.c * p.A - zs * SIN0) * inv; HM.w1 = W1 / w0; HM.gx = C.xc + dx * DIST / B; HM.gy = C.yc + zs * DIST / B; return true;
 }
+/* 鏡頭繞著樹幹的方位角：左右移動時，看到的是樹幹的不同側面 */
+const swing = (p) => (p.dz ? p.dz * Math.sin(azim(p.par)) : 0); // 在樹幹前後的葉叢，橫向錯開多少像素
+const azim = (p) => clamp(Math.atan2(CAM.x - p.x, Math.max(70, DIST * CAM.c - p.z)) * CYL.gain, -1.3, 1.3), CYL = { gain: 1 };
 const Over = { n: 0, p: 9, a: [] }; // 俯視時離鏡頭很近的樹冠，最後才畫，並帶散景
 
 function buildPlants(b) {
@@ -46,15 +49,17 @@ function buildPlants(b) {
     let ex = p.dx, up = p.up - p.dy, bx = 0, by = 0; if (p.mode === 0) { ex += p.th * p.ca; up -= p.th * p.sa + p.sagNow; } else if (p.mode === 2) by = p.th + p.sagNow; else bx = p.th;
     const fl = p.fl ? p.fl * (0.2 + Math.min(1.35, wn) * 0.95 + p.puff * 0.9) : 0, ref = p.alt ? p.alt[C.ti] : p.ref;
     if (sHas && p.cast) pushShadow(p.x + ex / p.p0, p.z, up ? hOf(p.z, up) : 0, p.flags, ref, bx, p.p0);
+    ex -= swing(p);
     if (!homo(p, ex, up)) { p.sy = -9999; continue; } const gs = p.gr < 1 && p.sq !== 1 && p.kind !== 'static' ? 0.25 + 0.75 * sstep(0, 1, p.gr) : 1, kx = HM.kx * gs, ky = p.sq === 1 ? HM.ky : p.sq === 2 ? kx : p.sq === 3 ? kx * C.s : kx * C.up, w1 = p.sq === 1 ? HM.w1 : HM.w1 * 0.4, X = HM.X, Y = HM.Y; p.sx = X; p.sy = Y; p.sk = kx;
     if (Y + (ref.h - ref.ay) * ky < -6 || Y - ref.ay * ky / (p.sq === 1 ? Math.max(0.3, 1 + HM.w1 * ref.ay) : 1) > H + 6 || X + ref.w * kx * 1.4 < -10 || X - ref.w * kx * 1.4 > W + 10) { p.sy = -9999; continue; }
     const near = tall && C.e > 0.12 && HM.p > b.p * 1.3 && (p.kind === 'cluster' || p.kind === 'limb'); let al = clamp(p.gr * (gs < 1 ? 2.2 : 1)); if (HM.p > 2.1) al *= clamp((2.9 - HM.p) / 0.8); if (p.kind === 'lily') al *= 1 - sstep(0.3, 0.7, Weather.acc.ice); if (al <= 0.03) continue;
     // 草被風壓彎時露出較亮的葉背，陣風經過就看得見浪
     const br = p.br + (p.mode === 1 && p.H < 70 ? Math.min(1.1, Math.abs(p.th) / p.H * 1.5) : 0), fog = p.kind === 'far' && p.z < -9000 ? Math.min(0.86, 1 - Math.exp(-Weather.env.fogD * 0.95)) : fogOf(HM.p), mist = mistOf(HM.p);
     if (near) { const o = Over.a[Over.n] || (Over.a[Over.n] = []); Over.n++; o[0] = X; o[1] = Y; o[2] = p.d; o[3] = p.flags; o[4] = ref; o[5] = bx; o[6] = by; o[7] = fl; o[8] = p.ph; o[9] = br; o[10] = fog; o[11] = HM.gx; o[12] = HM.gy; o[13] = mist; o[14] = al; o[15] = kx; o[16] = w1; o[17] = ky; o[18] = HM.p; continue; }
+    if (ref.cyl) { pushInst(I, Math.floor(X + ox + 0.5), Math.floor(Y + oy + 0.5), p.d, p.flags | F_CYL, ref.cyl, bx, azim(p), fl, p.ph, br, fog, HM.gx + ox, HM.gy + oy, mist, al, kx, w1, ky); continue; }
     pushInst(I, Math.floor(X + ox + 0.5), Math.floor(Y + oy + 0.5), p.d, p.flags, ref, bx, by, fl, p.ph, br, fog, HM.gx + ox, HM.gy + oy, mist, al, kx, w1, ky);
   }
-  for (const v of World.vines) if (v.b === b) { const q = v.par; for (let i = 0; i < v.N.length - 1; i++) { const n = v.N[i], m = v.N[i + 1]; if (!homo(q, Math.floor(n.x + 0.5) - q.x * q.p0, -Math.floor(n.y + 0.5))) break; n.sx = HM.X; n.sy = HM.Y; if (HM.X < -20 || HM.X > W + 20) continue; pushInst(I, Math.floor(HM.X + ox + 0.5), Math.floor(HM.Y + oy + 0.5), Math.min(0.98, q.d + 0.08), 6 | (n.f ? 1 : 0), n.r, Math.floor(m.x + 0.5) - Math.floor(n.x + 0.5), 0, 0.4 * wn, i, 0, fogOf(HM.p), HM.gx + ox, HM.gy + oy, 0, clamp((2.9 - HM.p) / 0.8), HM.kx, HM.w1, HM.ky + 0.06); } }
+  for (const v of World.vines) if (v.b === b) { const q = v.par, sw = swing(q); for (let i = 0; i < v.N.length - 1; i++) { const n = v.N[i], m = v.N[i + 1]; if (!homo(q, Math.floor(n.x + 0.5) - q.x * q.p0 - sw, -Math.floor(n.y + 0.5))) break; n.sx = HM.X; n.sy = HM.Y; if (HM.X < -20 || HM.X > W + 20) continue; pushInst(I, Math.floor(HM.X + ox + 0.5), Math.floor(HM.Y + oy + 0.5), Math.min(0.98, q.d + 0.08), 6 | (n.f ? 1 : 0), n.r, Math.floor(m.x + 0.5) - Math.floor(n.x + 0.5), 0, 0.4 * wn, i, 0, fogOf(HM.p), HM.gx + ox, HM.gy + oy, 0, clamp((2.9 - HM.p) / 0.8), HM.kx, HM.w1, HM.ky + 0.06); } }
   if (window.buildLeafSprites) buildLeafSprites(b);
   b.i1 = I.n;
 }

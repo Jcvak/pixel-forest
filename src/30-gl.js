@@ -133,7 +133,7 @@ void main(){
 const GLSL_BEND = `
 vec2 unbend(vec2 p,out float bendK){
   int mode=(vF>>1)&3;vec2 d=vec2(0.);bendK=0.;
-  if(mode==1){float H=max(vA.y,1.),h=clamp(-p.y/H,0.,1.2);d.x=vA.z*pow(h,1.7);d.y=min(6.,vA.z*vA.z/(2.4*H))*h*h+vA.w*h;bendK=h;}
+  if(mode==1){float H=max(vA.y,1.),h=clamp(-p.y/H,0.,1.2);d.x=vA.z*pow(h,1.7);d.y=min(6.,vA.z*vA.z/(2.4*H))*h*h+((vF&2048)!=0?0.:vA.w*h);bendK=h;}
   else if(mode==2){float q=clamp(abs(p.x)/vR.z,0.,1.2);d.y=vA.w*pow(q,1.5);d.x=vA.z*q*q;bendK=q;}
   else if(mode==3){float H=max(vR.w-vA.y,1.),h=clamp(p.y/H,0.,1.2);d.x=vA.z*pow(h,1.35);d.y=vA.w*h;bendK=h;}
   if(vM.x>.02){vec2 n=texture(uNoise,(p*2.+vec2(vM.y*37.,vM.y*91.)+uFlutT*vec2(13.,9.))/256.).rg*2.-1.;d+=n*vM.x*1.7;}
@@ -149,13 +149,23 @@ ${GLSL_COMMON}${GLSL_LIGHT}${GLSL_BEND}
 void main(){
   float bk;vec2 p=floor(vP);
   if((vF&8)==8&&uSnow>.05){if(p.y>=0.)discard;p.y-=floor(uSnow*min(6.,vA.y*.5)+.5);} // 草沉進積雪，只露出葉尖
-  vec2 s=unbend(p,bk);ivec2 tc=texel(s);if(tc.x<0)discard;
-  vec4 A=texelFetch(uA,tc,0);if(A.a<.5)discard;
+  vec2 s=unbend(p,bk),pd=p;ivec2 tc;vec4 A;float cu=0.;bool inner=false;
+  if((vF&2048)!=0){ // 樹幹：把像素換算成圓柱上的角度，再依鏡頭方位 al 取出對應的樹皮
+    float sg=(vF&1)==1?-1.:1.,al=vA.w*sg,X=sg<0.?vA.x-1.-s.x:vA.x+s.x,Y=vA.y+s.y;if(X<0.||Y<0.||X>=vR.z||Y>=vR.w)discard;
+    ivec2 o=ivec2(vR.xy+vec2(vR.z,Y));vec4 d=texelFetch(uA,o,0)*255.;float c=d.x+d.y/255.,r=d.z+d.w/255.,u=(X+.5-c)/r,e=(abs(u)-1.)*r,th=asin(clamp(u,-1.,1.))+al;
+    tc=o+ivec2(1+int(floor(texelFetch(uB,o,0).r*255.+.5+th*r)),0);A=texelFetch(uA,tc,0);int mm=int(A.r*255.+.5);
+    bool hit=A.a>.5&&(e<=0.||e<1.+1.6*hash(vec2(tc))&&(mm==${M.ivy}||mm==${M.leafA}));
+    if(hit){cu=clamp(u,-.999,.999);pd.x=sg*th*r;
+      if(mm==${M.dark}){ivec2 q=tc+ivec2(int(floor(6.*cu/sqrt(1.-cu*cu)+.5)),0);if(abs(q.x-tc.x)<14&&int(texelFetch(uA,q,0).r*255.+.5)!=${M.dark})inner=true;}} // 樹洞的厚度：斜看時露出內壁
+    else{float q=(X+.5-c)/cos(al);tc=ivec2(vR.xy+vec2(floor(c+q),Y-floor(q*sin(al)*.2+.5)));if(c+q<0.||c+q>=vR.z||tc.y<int(vR.y)||tc.y>=int(vR.y+vR.w))discard;A=texelFetch(uA,tc,0);if(A.a<.5)discard;}
+  }else{tc=texel(s);if(tc.x<0)discard;A=texelFetch(uA,tc,0);if(A.a<.5)discard;}
   if(vE.w<1.&&bayer(ivec2(gl_FragCoord.xy))>vE.w)discard;
   vec4 B=texelFetch(uB,tc,0);
   int m=int(A.r*255.+.5);
-  vec3 N;N.xy=B.rg*2.-1.;if((vF&1)==1)N.x=-N.x;
-  float ao=A.g*1.25,id=B.a;
+  vec3 N;N.xy=B.rg*2.-1.;float ao=A.g*1.25,id=B.a;
+  if(cu!=0.){N.x=cu*.88+N.x*(1.-abs(cu)*.7);N.xy*=min(1.,.97/max(length(N.xy),.01));ao*=1.-pow(abs(cu),5.)*.35;}
+  if(inner){m=${M.bark};ao=.50+.16*hash(vec2(tc.x,tc.y>>1));N.xy=vec2(-cu*.6,.1);}
+  if((vF&1)==1)N.x=-N.x;
   vec2 fc=gl_FragCoord.xy;
   // 積雪：從最朝上的像素開始逐漸覆蓋；從上方看下去，看得到的雪更多
   float sn=A.b+uTop*.26*smoothstep(.12,.5,A.b);bool snowy=false;
@@ -165,7 +175,7 @@ void main(){
   // 物件所受的投影以根部位置取樣，整株一起變暗
   float sh=1.;
   if((vF&264)!=0){vec2 q=(vE.xy-uShO)/uRTs;sh=1.-texture(uShadow,q).r*uShadowI;}
-  float sv=sh*cloudShadow(vG)*(((vF&16)==16)?1.:dapple(vG*vec2(.60,.50)+p));
+  float sv=sh*cloudShadow(vG)*(((vF&16)==16)?1.:dapple(vG*vec2(.60,.50)+pd));
   float lit;vec3 c;vec2 luv=fc/uRTs;
   if(m==M_FALL){ // 瀑布：往下流動的水紋，邊緣較透、水落處起白沫
     float yy=-s.y,e=abs(s.x+.5)/11.;
@@ -532,10 +542,13 @@ class Atlas {
     for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) if (S.m[y * S.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) { x0 = y0 = 0; x1 = y1 = 0; }
     const ref = { ...g, S: null, u: 0, v: 0, w: x1 - x0 + 1, h: y1 - y0 + 1, ax: Math.floor((g.ax ?? S.w / 2) - x0), ay: Math.floor((g.ay ?? S.h / 2) - y0) };
-    this.queue.push([ref, S, x0, y0]); return ref;
+    this.queue.push([ref, S, x0, y0]);
+    if (g.cyl) { const c = g.cyl; ref.cyl = { u: 0, v: 0, w: c.S.w, h: c.S.h, ax: c.ax, ay: c.ay, c }; this.queue.push([ref.cyl, c.S, 0, 0]); } return ref;
   }
   upload() {
     // 由高到低排列，空間利用率最好
-    this.queue.sort((a, b) => b[0].h - a[0].h); for (const [f, S, x0, y0] of this.queue) { [f.u, f.v] = this.alloc(f.w, f.h); this.blit(S, f.u, f.v, x0, y0, f.w, f.h); } this.queue = [];
+    this.queue.sort((a, b) => b[0].h - a[0].h); for (const [f, S, x0, y0] of this.queue) { [f.u, f.v] = this.alloc(f.w, f.h); this.blit(S, f.u, f.v, x0, y0, f.w, f.h);
+      if (f.c) { // 樹幹展開圖：把每一列的中心、半徑寫進分隔欄；對外的寬度只算左邊那一塊
+        const { wf, cu, rows } = f.c; rows.forEach(([c, r], y) => { const k = ((f.v + y) * this.w + f.u + wf) * 4; this.A.set([c | 0, (c % 1) * 255, r | 0, (r % 1) * 255], k); this.B.set([cu, 0, 0, 255], k); }); f.w = wf; f.c = null; } } this.queue = [];
  this.tA = makeTex(this.w, this.h, { data: this.A }); this.tB = makeTex(this.w, this.h, { data: this.B }); }
 }
