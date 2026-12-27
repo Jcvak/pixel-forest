@@ -71,12 +71,33 @@ vec2 spat(vec2 w,float cs,float rate,float grow,float th){vec2 g=floor(w/cs);flo
 `;
 const VS_FULL = `out vec2 uv;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 
-/* 鏡頭：uCam = 畫面中心 x、y、sin、cos；uCam2 = 鏡頭 x、y、z、距離 */
+/* 鏡頭：uCam = 畫面中心 x、y、sin、cos；uCam2 = 鏡頭 x、y、z、距離；uCam3 = 焦距、直線要多直、眼睛高出地面多少 */
 const GLSL_CAM = `
-uniform vec4 uCam,uCam2;
-vec3 toGround(vec2 a,float h){float dt=uCam2.w*uCam.z/uCam.w,p=(a.y-uCam.y+dt)/(dt-uCam2.y-h/uCam.w);
-  return vec3(uCam2.x+(a.x-uCam.x)/p,(uCam2.w-uCam2.w/p-h*uCam.z)/uCam.w+uCam2.z,p);}
+uniform vec4 uCam,uCam2,uCam3;
+vec3 toGround(vec2 a,float h){float k=uCam.z/uCam.w,p=(a.y-uCam.y+uCam3.x*k)/(uCam2.w*k-uCam2.y-h/uCam.w);
+  return vec3(uCam2.x+(a.x-uCam.x)/p,(uCam2.w-uCam3.x/p-h*uCam.z)/uCam.w+uCam2.z,p);}
 `;
+
+/* 和海疊在一起時：海那邊畫好的顏色與遠近（uSo 是兩邊畫面的位移，uSf 是海那邊的焦距） */
+const GLSL_SEA = `
+uniform sampler2D uSea;uniform vec4 uSo;uniform float uSf;
+vec4 seaAt(vec2 a){return texelFetch(uSea,ivec2(clamp(vec2(floor(a.x+uSo.x),floor(uSo.y-a.y)),vec2(0.),uSo.zw-1.)),0);}
+float seaP(vec2 a){return uSf/max(seaAt(a).a,1.);}
+`;
+/* 海裡的小型生物另外用更細的格子畫（在 src/sea/80-render.js），放大到螢幕時才疊上來。
+   uFi 是畫好的小生物：a 是離鏡頭多遠，正的在水裡、負的在空中、0 是沒有。uFx 是海面的折射位移、透得過去多少、是不是在水裡看。uFb 是牠們後面的水 */
+const GLSL_FINE = `
+uniform sampler2D uFi,uFx,uFb;uniform float uFk;
+vec3 fineAt(vec2 q,vec3 c){
+  if(uFk<1.)return c;ivec2 p=ivec2(q);vec4 x=texelFetch(uFx,p,0),s;
+  if(x.w<.5){s=texelFetch(uFi,ivec2(q*uFk),0);if(s.a<0.)return s.rgb;} // 空中的：直接蓋上去
+  if(x.z==0.)return c;
+  if(x.w<.5){vec2 g=q-.5,f=fract(g);ivec2 i=ivec2(g);x.xy=mix(mix(texelFetch(uFx,i,0).xy,texelFetch(uFx,i+ivec2(1,0),0).xy,f.x),mix(texelFetch(uFx,i+ivec2(0,1),0).xy,texelFetch(uFx,i+ivec2(1,1),0).xy,f.x),f.y);} // 隔著海面看：跟著水波一起晃，位移要平順，小魚才不會被切成一塊一塊
+  s=texelFetch(uFi,ivec2((q+x.xy)*uFk),0);if(s.a<=0.)return c;if(x.z<0.)return s.rgb;
+  return max(c+x.z*(s.rgb-texelFetch(uFb,p+ivec2(floor(x.xy+.5)),0).rgb),0.);}
+`;
+const FS_SEED = `out vec4 o;uniform sampler2D uSky;uniform float uScale,uO,uK,uPad;${GLSL_SEA}${GLSL_FINE}
+void main(){vec2 a=gl_FragCoord.xy/uScale-uO;vec4 s=seaAt(a);s.rgb=fineAt(vec2(a.x+uSo.x,uSo.y-a.y),s.rgb);float k=step(5500.,s.a);o=vec4(mix(s.rgb,texelFetch(uSky,ivec2(floor(a+uPad)),0).rgb,k*uK),k);}`;
 
 /* 光照：法線 × 太陽方向 → 調色盤階數。所有場景像素共用 */
 const GLSL_LIGHT = GLSL_CAM + `
@@ -199,22 +220,25 @@ void main(){
 /* 小屋：真正的立體網格。投影公式與其他景物完全相同，深度由每個像素的 z 換算，所以能和草木、動物正確互相遮擋 */
 const GLSL_MESH = `
 layout(location=0) in vec3 aP;layout(location=1) in vec2 aT;layout(location=2) in vec4 aO;layout(location=3) in vec3 aR;layout(location=4) in vec3 aD;layout(location=5) in vec4 aE;
-uniform vec4 uPart[6];
+uniform vec4 uPart[6],uTurn;uniform vec2 uPivot;
 vec3 spin(vec3 v,vec4 q){return vec3(v.x*q.z-v.z*q.w,v.y,v.x*q.w+v.z*q.z);}
-vec3 place(inout vec3 r,inout vec3 d){int k=int(aE.x+.5);vec3 p=aP;if(k==0)return p;vec4 q=uPart[k];
+vec3 part(inout vec3 r,inout vec3 d){int k=int(aE.x+.5);vec3 p=aP;if(k==0)return p;vec4 q=uPart[k];
   if(q.w>2.){p.x+=q.z*(k==4?q.y-p.y:p.y-q.y);return p;}
   vec3 o=vec3(q.x,0.,q.y);r=spin(r,q);d=spin(d,q);return spin(p-o,q)+o;}
+/* 整棟繞著 uPivot 轉，再放到森林裡的位置：uTurn = 世界的 x、z 與轉角的 cos、sin */
+vec3 place(inout vec3 r,inout vec3 d){vec3 p=part(r,d)-vec3(uPivot.x,0.,uPivot.y);r=spin(r,uTurn);d=spin(d,uTurn);return spin(p,uTurn)+vec3(uTurn.x,0.,uTurn.y);}
 `;
 const VS_MESH = `${GLSL_MESH}uniform vec2 uRTs;${GLSL_CAM}
 out vec3 vW;out vec2 vT;flat out vec4 vO;flat out vec3 vR,vD;out vec4 vE;
-void main(){vec3 r=aR,d=aD,p=place(r,d);float D=uCam2.w,w=(D-p.z*uCam.w-p.y*uCam.z)/D,lean=1.-p.y*${SIN0.toFixed(8)}/(D-p.z*${COS0.toFixed(8)});
+void main(){vec3 r=aR,d=aD,p=place(r,d);float w=(uCam2.w-p.z*uCam.w-p.y*uCam.z)/uCam3.x,lean=1.-uCam3.y*p.y*${SIN0.toFixed(8)}/(${DIST}.-p.z*${COS0.toFixed(8)});
   vec2 s=uCam.xy*w+vec2((p.x-uCam2.x)*lean,p.z*uCam.z-p.y*uCam.w-uCam2.y);gl_Position=vec4(s/uRTs*2.-w,0.,w);vW=p;vT=aT;vO=aO;vR=r;vD=d;vE=aE;}`;
 const FS_MESH = `
 in vec3 vW;in vec2 vT;flat in vec4 vO;flat in vec3 vR,vD;in vec4 vE;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
-uniform sampler2D uA,uB,uShadow;uniform vec4 uBandZ,uKf;uniform float uShadowI;uniform vec2 uShO;
+uniform sampler2D uA,uB,uShadow;uniform vec4 uBandZ,uKf;uniform vec2 uTz;uniform float uShadowI;uniform vec2 uShO;
 ${GLSL_COMMON}${GLSL_LIGHT}
 void main(){
+  if(vW.z<uTz.x||vW.z>=uTz.y)discard;
   ivec2 tc=ivec2(vO.xy+mod(floor(vT),vO.zw));vec4 A=texelFetch(uA,tc,0);if(A.a<.5)discard;vec4 B=texelFetch(uB,tc,0);
   int m=int(A.r*255.+.5);float ao=A.g*1.25*vE.w,id=B.a;vec2 t=B.rg*2.-1.;
   vec3 n=normalize(cross(vD,vR));float sd=dot(n,vec3(0.,uCam.z,uCam.w))<-.02?-1.:1.;n*=sd;
@@ -223,7 +247,7 @@ void main(){
   if(uSnow>.003&&sn>1.02-uSnow*1.02+(id-.5)*.22*(1.-uSnow)){snowy=true;m=M_SNOW;N=normalize(mix(N,vec3(n.x,-n.y,n.z),.6)+vec3(0.,-.35,0.));ao=mix(max(ao,.78),1.,.3);}
   if(vE.z>4.&&uSnow>.003&&texture(uNoise,vec2(vW.x*.019,vW.y*.043+vW.z*.031)).b*.8+.3<uSnow){snowy=true;m=M_SNOW;ao=.6;} // 瓦片下緣的積雪，留幾段露出深色
   // 樹冠的影子：沿著陽光找到地面上對應的位置
-  vec2 g=vec2(vW.x+vW.y*uKf.x,vW.z+vW.y*uKf.y);float D=uCam2.w,w=(D-g.y*uCam.w)/D;vec2 q=((uCam.xy-uShO)*w+vec2(g.x-uCam2.x,g.y*uCam.z-uCam2.y))/(w*uRTs);
+  vec2 g=vec2(vW.x+vW.y*uKf.x,vW.z+vW.y*uKf.y);float w=(uCam2.w-g.y*uCam.w)/uCam3.x;vec2 q=((uCam.xy-uShO)*w+vec2(g.x-uCam2.x,g.y*uCam.z-uCam2.y))/(w*uRTs);
   float sh=1.;if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.)sh=1.-texture(uShadow,q).b*uShadowI;
   float sv=sh*cloudShadow(vW.xz)*dapple(vec2(vW.x*1.05,vW.z*.7-vW.y));
   float lit;vec2 fc=gl_FragCoord.xy;vec3 c=shade(m,N,ao,0.,sv,vE.y-(snowy?.35:0.),vec2(tc),fc/uRTs,lit);
@@ -233,7 +257,7 @@ void main(){
   gl_FragDepth=1.-clamp(.1+.8*(vW.z-uBandZ.x)/uBandZ.y,.002,.985);o0=vec4(c,1.);o1=vec4(0.,em,0.,1.);
 }`;
 const VS_MSHADOW = `${GLSL_MESH}uniform vec2 uRTs,uK;${GLSL_CAM}
-void main(){vec3 r=aR,d=aD,p=place(r,d);vec2 g=vec2(p.x+p.y*uK.x,p.z+p.y*uK.y);float D=uCam2.w,w=(D-g.y*uCam.w)/D;vec2 s=uCam.xy*w+vec2(g.x-uCam2.x,g.y*uCam.z-uCam2.y);gl_Position=vec4(s/uRTs*2.-w,0.,w);}`;
+void main(){vec3 r=aR,d=aD,p=place(r,d);vec2 g=vec2(p.x+p.y*uK.x,p.z+p.y*uK.y);float w=(uCam2.w-g.y*uCam.w)/uCam3.x;vec2 s=uCam.xy*w+vec2(g.x-uCam2.x,g.y*uCam.z-uCam2.y);gl_Position=vec4(s/uRTs*2.-w,0.,w);}`;
 const FS_MSHADOW = `out vec4 o;void main(){o=vec4(1.);}`;
 
 /* 針葉樹：頂點以「平視時的像素」為單位，先隨風擺動，再換算成世界座標，用同一套投影。
@@ -248,7 +272,7 @@ vec3 stand(vec3 p){float w=uTw.x,f=aE.x*6.2832,k=length(p.xz)*aE.z/uTs.z;
 `;
 const VS_TREE = `${GLSL_TREE}${GLSL_CAM}
 out vec3 vW,vR,vD,vC;out vec2 vT;flat out vec4 vO;out vec4 vE;
-void main(){vec3 q=turn(aP),p=stand(q);float D=uCam2.w,w=(D-p.z*uCam.w-p.y*uCam.z)/D,lean=1.-p.y*${SIN0.toFixed(8)}/(D-p.z*${COS0.toFixed(8)});
+void main(){vec3 q=turn(aP),p=stand(q);float w=(uCam2.w-p.z*uCam.w-p.y*uCam.z)/uCam3.x,lean=1.-uCam3.y*p.y*${SIN0.toFixed(8)}/(${DIST}.-p.z*${COS0.toFixed(8)});
   vec2 s=uCam.xy*w+vec2((p.x-uCam2.x)*lean,p.z*uCam.z-p.y*uCam.w-uCam2.y);gl_Position=vec4(s/uRTs*2.-w,0.,w);
   vW=p;vT=aT;vO=aO;vE=aE;vR=turn(aR);vD=turn(aD);vC=vec3(q.x,length(q.xz)*.75+1.,q.z);}`;
 const FS_TREE = `
@@ -277,31 +301,44 @@ void main(){
   gl_FragDepth=1.-clamp(d,.002,.985);o0=vec4(c,1.);o1=vec4(0.,0.,0.,1.);
 }`;
 const VS_TSHADOW = `${GLSL_TREE}uniform vec2 uK;${GLSL_CAM}out vec2 vT;flat out vec4 vO;
-void main(){vec3 p=stand(turn(aP));vec2 g=p.xz+p.y*uK;float D=uCam2.w,w=(D-g.y*uCam.w)/D;vec2 s=uCam.xy*w+vec2(g.x-uCam2.x,g.y*uCam.z-uCam2.y);gl_Position=vec4(s/uRTs*2.-w,0.,w);vT=aT;vO=aO;}`;
+void main(){vec3 p=stand(turn(aP));vec2 g=p.xz+p.y*uK;float w=(uCam2.w-g.y*uCam.w)/uCam3.x;vec2 s=uCam.xy*w+vec2(g.x-uCam2.x,g.y*uCam.z-uCam2.y);gl_Position=vec4(s/uRTs*2.-w,0.,w);vT=aT;vO=aO;}`;
 const FS_TSHADOW = `in vec2 vT;flat in vec4 vO;uniform sampler2D uA;out vec4 o;void main(){if(texelFetch(uA,ivec2(vO.xy+mod(floor(vT),vO.zw)),0).a<.5)discard;o=vec4(1.);}`;
 
 /* 地面：每個螢幕像素反推回地面座標，再對齊到「平視時的像素格」。
    平視時一格剛好一個像素；鏡頭升高後，格子沿深度方向再細分，所以俯視也保持細緻 */
 const FS_GROUND = `
 out vec4 o;
+#ifdef MIX
+${GLSL_SEA}uniform vec4 uEdge;
+#endif
 uniform sampler2D uShadow,uMap,uPondE;uniform vec4 uMapR,uPondR;uniform float uShadowI,uPuddle,uRain,uScale,uO,uFogD,uMist,uPad;uniform vec2 uShO;
 ${GLSL_COMMON}${GLSL_LIGHT}${GLSL_RAIN}
 const float S0=${SIN0.toFixed(8)},C0=${COS0.toFixed(8)};
 const int GA=${M.grassA},GB=${M.grassB},LC=${M.leafC},DI=${M.dirt},ST=${M.stone},LO=${M.leafOrange},LG=${M.leafGold},WH=${M.white},YE=${M.yellow},PK=${M.pink},VI=${M.violet},DR=${M.grassDry};
 void main(){
-  vec2 a=gl_FragCoord.xy/uScale-uO;float D=uCam2.w,dt=D*uCam.z/uCam.w;if(a.y-uCam.y+dt<.7)discard;
+  vec2 a=gl_FragCoord.xy/uScale-uO;float D=${DIST}.;if(a.y-uCam.y+uCam3.x*uCam.z/uCam.w<.7||uCam3.z<1.)discard;
   vec3 g=toGround(a,0.);float x=g.x,z=g.y,p=g.z;if(p<=.004||z>D*.92)discard;
   float pE=D/(D-z*C0),V=z*S0*pE,by=bayer(ivec2(floor(a)));
-  float lv=clamp(floor(log2(max(.4,uCam.z/S0*p*p/(pE*pE)))+.5+(by-.5)*.45),0.,4.),q=exp2(lv);
+  float lv=clamp(floor(log2(max(.4,uCam3.z*uCam.w/uCam3.x/S0*p*p/(pE*pE)))+.5+(by-.5)*.45),0.,4.),q=exp2(lv);
   float iv=floor(V*q+1e-3),vc=(iv+.5)/q,k=1.+vc/${(DIST * SIN0 / COS0).toFixed(4)},ix=floor(x*k),xq=(ix+.5)/k,zq=vc*D/(D*S0+vc*C0);
   vec2 cell=vec2(ix,iv+lv*317.),w=vec2(xq,zq);
   vec4 mp=texture(uMap,(w-uMapR.xy)/uMapR.zw);
   float n2=texture(uNoise,w*vec2(3.1,2.3)/256.).b,n3=texture(uNoise,w*vec2(.9,.7)/256.+.37).b,h0=hash(cell);
   float far=smoothstep(-500.,-820.,zq),top=smoothstep(.0,.5,uTop);
+  #ifdef MIX
+  // 草地往海邊一塊塊散掉，露出底下的沙；近處照地上的位置，遠處照畫面上的位置
+  if(seaP(a)>p*1.03+1.8/uCam3.z)discard;
+  float ef=smoothstep(-340.,-620.,zq),e0=mix(uEdge.x-min(zq,0.)*.34,uCam2.x+uEdge.z/p,ef),e1=mix(uEdge.y+min(zq,0.)*.2,uCam2.x+uEdge.w/p,ef);
+  float gn=texture(uNoise,w*vec2(.62,.86)/256.+.21).b*.70+texture(uNoise,w*vec2(2.7,3.7)/256.+.6).b*.24+(h0-.5)*.12-smoothstep(.3,.6,mp.r)*.16,mar=gn-mix(-.12,1.02,clamp((w.x-e0)/(e1-e0),0.,1.));
+  if(mar<0.){vec2 q=texelFetch(uShadow,ivec2(floor(a+uPad+uShO)),0).rg;o=vec4(0.,0.,0.,clamp(q.r*uShadowI*.40*(1.-smoothstep(-140.,60.,zq))+q.g*.36,0.,.6));o.a=1.-(1.-o.a)*(1.-floor(exp(mar*11.)*5.+by*.9)/5.*.42);if(o.a<.01)discard;return;} // 緊貼草皮的沙混著泥土，顏色深一點，往外才慢慢變亮
+  #endif
   int m=mp.b+(n3-.5)*.34>.55?GB:GA;float s=.64+floor(n2*5.)/5.*.34,nx=(n2-.5)*.5,ny=-.66,tr=.2;
   if(h0>.93)s+=.12;else if(h0<.06)s-=.14;
   if(far>by){m=LC;s=.5+n2*.4;}
   s*=1.-mp.g*.26;
+  #ifdef MIX
+  if(mar<.16&&h0>mar*5.-.1){m=DR;s=.62+n2*.36;}if(mar<.03)s*=.74; // 邊緣是曬乾的草，最外圈壓一道暗邊，看得出草皮有厚度
+  #endif
   // 小徑與裸土
   float dd=mp.r+(n2-.5)*.42+(h0-.5)*.14;bool dirt=dd>.5;
   if(dirt){m=DI;s=.76+n2*.26+(h0>.94?.18:0.)-(h0<.07?.16:0.);tr=0.;ny=-.55;if(dd<.57)s*=.76;}
@@ -426,7 +463,7 @@ void main(){int f=int(i0.w);float fl=float(f&1);vec2 l=vec2(mix(-i2.x,i2.x-i1.z,
   float q=-l.y,bend=((f>>1)&3)==1?i2.z*clamp(q/max(i2.y,1.),0.,1.):0.;
   float h=max(0.,i0.z+q/i2.w);vec2 g=vec2(i0.x+(l.x+bend)/i2.w+h*uK.x,i0.y+h*uK.y);
   if((f&1024)!=0){float hb=i0.z+i2.y*.45/i2.w;g=mix(g,vec2(i0.x+l.x/i2.w+hb*uK.x,i0.y+l.y/(i2.w*max(.3,uCam.z))+hb*uK.y),uFlat);} // 俯視時動物的影子直接平鋪
-  float zz=g.y-uCam2.z,w=(uCam2.w-zz*uCam.w)/uCam2.w;vec2 s=uCam.xy*w+vec2(g.x-uCam2.x,zz*uCam.z-uCam2.y);
+  float zz=g.y-uCam2.z,w=(uCam2.w-zz*uCam.w)/uCam3.x;vec2 s=uCam.xy*w+vec2(g.x-uCam2.x,zz*uCam.z-uCam2.y);
   gl_Position=vec4(s/uRTs*2.-w,0.,w);}`;
 const FS_SHADOW = `in vec2 vT;flat in vec4 vR;uniform sampler2D uA;out vec4 o;void main(){vec2 t=clamp(floor(vT),vec2(0.),vR.zw-1.);if(texelFetch(uA,ivec2(vR.xy+t),0).a<.5)discard;o=vec4(1.);}`;
 
@@ -502,14 +539,26 @@ void main(){vec4 a=texture(uT,uv);float w=1.;for(int i=0;i<36;i++){float f=(floa
 const FS_GBLUR = `
 in vec2 uv;out vec4 o;uniform sampler2D uT;uniform vec2 uPx;uniform vec4 uG,uBk;uniform vec3 uF;
 void main(){float p=(gl_FragCoord.y-uG.x)*uG.y,d=uF.x-p,r=(d>0.?max(0.,d-.16)*1.9:max(0.,-d-.25)*2.2)*uF.y;float k=smoothstep(.3,.85,r);if(p<=0.||k<=.002)discard;
-  vec2 b=uv*uBk.xy+uBk.zw;vec4 a=texture(uT,b);for(int i=0;i<24;i++){float f=(float(i)+.5)/24.,q=sqrt(f)*r,t=float(i)*2.399963;a+=texture(uT,b+vec2(cos(t),sin(t))*q*uPx);}if(a.a<.5)discard;o=vec4(a.rgb/a.a,1.)*k;}`;
+  vec2 b=uv*uBk.xy+uBk.zw;vec4 a=texture(uT,b);for(int i=0;i<24;i++){float f=(float(i)+.5)/24.,q=sqrt(f)*r,t=float(i)*2.399963;a+=texture(uT,b+vec2(cos(t),sin(t))*q*uPx);}
+  #ifdef MIX
+  o=a/25.*k;
+  #else
+  if(a.a<.5)discard;o=vec4(a.rgb/a.a,1.)*k;
+  #endif
+}`;
 
 /* 圖層合成 */
 const FS_COMP = `
 in vec2 uv;out vec4 o;uniform sampler2D uT,uB;uniform vec2 uRTs,uOff;uniform float uScale,uPadd,uMix,uAlpha;
+#ifdef MIX
+${GLSL_SEA}uniform float uO,uCut;
+#endif
 vec4 bic(sampler2D t,vec2 p){vec2 i=floor(p-.5),f=p-.5-i;vec2 f2=f*f,f3=f2*f;vec2 w0=(1.-3.*f+3.*f2-f3)/6.,w1=(4.-6.*f2+3.*f3)/6.,w2=(1.+3.*f+3.*f2-3.*f3)/6.,w3=f3/6.;vec2 g0=w0+w1,g1=w2+w3;vec2 h0=(i-.5+w1/g0)+.0,h1=(i+1.5+w3/g1);h0+=.0;vec2 s=1./uRTs;h0=(h0+.0)*s;h1=(h1)*s;
  return g0.y*(g0.x*texture(t,vec2(h0.x,h0.y))+g1.x*texture(t,vec2(h1.x,h0.y)))+g1.y*(g0.x*texture(t,vec2(h0.x,h1.y))+g1.x*texture(t,vec2(h1.x,h1.y)));}
 void main(){vec2 a=(gl_FragCoord.xy+uOff)/uScale+uPadd;vec4 c=vec4(0.);
+  #ifdef MIX
+  if(seaP(gl_FragCoord.xy/uScale-uO)>uCut)discard; // 海邊的東西離鏡頭比較近，就擋在前面
+  #endif
   if(uMix<.999)c=texelFetch(uT,ivec2(a),0);if(uMix>.001)c=mix(c,bic(uB,a),uMix);
   o=c*uAlpha;}`;
 
@@ -546,7 +595,7 @@ const FS_COPY = `in vec2 uv;out vec4 o;uniform sampler2D uT;uniform float uK;voi
 
 /* 最終調色 */
 const FS_FINAL = `
-in vec2 uv;out vec4 o;uniform sampler2D uT,uBloom,uBloom2,uRays;uniform vec3 uRayCol,uLift,uGain;uniform vec4 uBk;uniform float uBloomI,uRayI,uExp,uCon,uSat,uVig,uTime,uAsp,uFlash,uFade;
+in vec2 uv;out vec4 o;uniform sampler2D uT,uBloom,uBloom2,uRays;uniform vec3 uRayCol,uLift,uGain;uniform vec4 uBk;uniform float uBloomI,uRayI,uExp,uCon,uSat,uVig,uTime,uAsp,uFlash,uFade,uSeaK;
 ${GLSL_COMMON}
 void main(){vec2 q=vec2(uv.x,1.-uv.y);vec3 c=texture(uT,q).rgb;
   vec2 b=q*uBk.xy+uBk.zw;
@@ -555,8 +604,8 @@ void main(){vec2 q=vec2(uv.x,1.-uv.y);vec3 c=texture(uT,q).rgb;
   c*=uExp;c=c*uGain+uLift*(1.-c);
   float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,uSat);
   c=max(c,0.);c=mix(c,c*c*(3.-2.*c),uCon*step(max(c.r,max(c.g,c.b)),1.));
-  c=c/(1.+max(c-.72,0.)*.55); // 柔和壓縮過亮處
-  vec2 v=(uv-.5)*vec2(1.,.92);c*=1.-uVig*smoothstep(.22,.82,length(v)*1.12);
+  c=c/(1.+max(c-.72-.02*uSeaK,0.)*(.55-.03*uSeaK)); // 柔和壓縮過亮處
+  vec2 v=(uv-.5)*vec2(1.,.92+.02*uSeaK);c*=1.-uVig*smoothstep(.22+.02*uSeaK,.82+.02*uSeaK,length(v)*1.12);
   c+=(hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)/255.*1.6;
   o=vec4(c*uFade,1.);}`;
 
@@ -567,7 +616,7 @@ function initGL(canvas) {
   gl.getExtension('OES_texture_float_linear');
   compileProg('sprite', VS_SPRITE, FS_SPRITE);
   compileProg('shadow', VS_SHADOW, FS_SHADOW); compileProg('part', VS_PART, FS_PART); compileProg('mesh', VS_MESH, FS_MESH); compileProg('mshadow', VS_MSHADOW, FS_MSHADOW); compileProg('tree', VS_TREE, FS_TREE); compileProg('tshadow', VS_TSHADOW, FS_TSHADOW); compileProg('room', VS_ROOM, FS_ROOM);
-  for (const [n, f] of [['ground', FS_GROUND], ['water', FS_WATER], ['sky', FS_SKY], ['blur', FS_BLUR], ['gblur', FS_GBLUR], ['comp', FS_COMP], ['fog', FS_FOG], ['shaft', FS_SHAFT], ['bow', FS_BOW], ['bright', FS_BRIGHT], ['gauss', FS_GAUSS], ['raymask', FS_RAYMASK], ['radial', FS_RADIAL], ['copy', FS_COPY], ['final', FS_FINAL]]) compileProg(n, VS_FULL, f);
+  for (const [n, f] of [['ground', FS_GROUND], ['water', FS_WATER], ['sky', FS_SKY], ['blur', FS_BLUR], ['gblur', FS_GBLUR], ['comp', FS_COMP], ['fog', FS_FOG], ['shaft', FS_SHAFT], ['bow', FS_BOW], ['bright', FS_BRIGHT], ['gauss', FS_GAUSS], ['raymask', FS_RAYMASK], ['radial', FS_RADIAL], ['copy', FS_COPY], ['final', FS_FINAL], ['seed', FS_SEED], ['groundM', '#define MIX\n' + FS_GROUND], ['gblurM', '#define MIX\n' + FS_GBLUR], ['compM', '#define MIX\n' + FS_COMP]]) compileProg(n, VS_FULL, f);
   // 實例化用的頂點陣列
   const quadBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   const mkInst = (attrs, cap) => {

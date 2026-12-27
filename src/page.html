@@ -45,7 +45,7 @@ canvas { image-rendering: pixelated; }
 #hud button:focus-visible::after { opacity: 1; }
 @media (hover: hover) { #hud button:hover::after { opacity: 1; } }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
-body.idle :is(#hud, #lift), body.bare :is(#hud, #lift), body.loading :is(#hud, #lift) { opacity: 0; pointer-events: none; }
+body.idle :is(#hud, #lift, #sea-gauge), body.bare :is(#hud, #lift, #sea-gauge, #sea-tag), body.loading :is(#hud, #lift, #sea-gauge) { opacity: 0; pointer-events: none; }
 body.bare #scene { cursor: none !important; }
 
 /* 鏡頭高度：小鳥停在松樹上的位置 */
@@ -83,10 +83,10 @@ body.bare #scene { cursor: none !important; }
 .seg { display: grid; grid-template-columns: 7.2em 1fr; align-items: center; gap: 8px; border: 0; margin: 0; padding: 0; min-height: 44px; }
 .seg legend { float: left; padding: 0; }
 .seg > div { display: flex; }
-.sheet .seg label { display: grid; place-items: center; grid-template-columns: 1fr; flex: 1; min-height: 40px; background: var(--moss); cursor: pointer; position: relative; font-size: 14px; }
-.sheet .seg label + label { margin-left: 2px; }
+#panel .seg label, #folk .seg label { display: grid; gap: 0; place-items: center; grid-template-columns: 1fr; flex: 1; min-height: 40px; background: var(--moss); cursor: pointer; position: relative; font-size: 14px; }
+#panel .seg label + label, #folk .seg label + label { margin-left: 2px; }
 .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.sheet .seg label:has(:checked) { background: var(--amber); color: var(--ink); font-weight: 600; }
+#panel .seg label:has(:checked), #folk .seg label:has(:checked) { background: var(--amber); color: var(--ink); font-weight: 600; }
 .seg label:has(:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
 #panel label.sw { grid-template-columns: 1fr 48px; cursor: pointer; min-height: 44px; }
 .sw input { appearance: none; -webkit-appearance: none; width: 48px; height: 24px; margin: 0; background: var(--moss); cursor: pointer; position: relative; }
@@ -176,6 +176,23 @@ body.folk #lift { left: calc(max(16px, env(safe-area-inset-left)) + 430px); }
 #tag.on { opacity: 1; }
 @media (hover: hover) { #bub-b button:hover { color: var(--paper); } }
 
+/* 海邊才有的：測深標尺，以及指到或跟著哪隻動物時的名牌 */
+#sea-gauge { position: fixed; left: max(14px, env(safe-area-inset-left)); top: calc((100dvh - var(--hud) - var(--base)) / 2); translate: 0 -50%; padding: 6px; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; transition: opacity .35s; }
+#sea-gauge canvas { display: block; }
+#sea-depth { position: absolute; left: calc(100% + 8px); top: 0; padding: 4px 10px 5px; white-space: nowrap; line-height: 1.25; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#sea-depth::before { clip-path: none; }
+#sea-depth.on { opacity: 1; }
+#sea-depth b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#sea-depth span { font-size: 13px; margin-left: 4px; color: var(--dim); }
+#sea-depth small { display: block; font-size: 13px; color: #63d2c6; }
+#sea-tag { position: fixed; left: 0; top: 0; padding: 3px 10px 4px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .18s; will-change: transform; z-index: 1; font-size: 14px; }
+#sea-tag.on { opacity: 1; }
+#sea-tag b { font-size: 15px; font-weight: 600; }
+#sea-tag span { color: var(--dim); margin-left: 8px; }
+#sea-tag span:empty { margin: 0; }
+#sea-tag.lead b { color: #ff8f6b; }
+body:not(.sea) :is(#sea-gauge, #sea-tag), body.sea #lift { opacity: 0; pointer-events: none; visibility: hidden; }
+
 /* 載入 */
 #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--ink); transition: opacity .9s; }
 #boot canvas { width: 192px; height: 192px; }
@@ -183,10 +200,16 @@ body.folk #lift { left: calc(max(16px, env(safe-area-inset-left)) + 430px); }
 body:not(.loading) #boot { opacity: 0; pointer-events: none; }
 #boot.err { opacity: 1 !important; pointer-events: auto !important; }
 
-@media (max-width: 760px) {
-  #hud { flex-wrap: wrap; width: 368px; max-width: calc(100vw - 8px); justify-content: flex-start; }
+@media (max-width: 884px) {
+  #hud { flex-wrap: wrap; width: 456px; max-width: calc(100vw - 8px); justify-content: flex-start; }
   #weathers, #tools { display: contents; }
-  #hud button { width: 11.111%; }
+  #hud button { width: 10%; }
+}
+/* 手機：天氣排成兩列，其他按鈕自成一列，每顆都留得下手指 */
+@media (max-width: 480px) {
+  #hud { width: 344px; }
+  #weathers, #tools { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; margin: 0; }
+  #hud button { width: 14.285%; }
 }
 /* 動物狀態視窗打開時，提示移到剩下的那塊；再窄就先不顯示，視窗裡的「最近的事」也看得到 */
 @media (min-width: 680px) { body.folk #hint, body.folk #toast { left: calc(50% + 216px); width: max-content; max-width: calc(100vw - 464px); box-sizing: border-box; white-space: normal; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } }
@@ -198,7 +221,7 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body class="loading">
-<canvas id="scene" role="img" aria-label="一片像素風格的森林：草地、池塘、瀑布與遠山，大樹旁有一間小木屋；小動物在林間走動，點一下可以摸摸牠們，天氣會自己改變，鏡頭可以從平視升到俯視"></canvas>
+<canvas id="scene" role="img" aria-label="一片像素風格的森林：草地、池塘、瀑布與遠山，大樹旁有一間小木屋；小動物在林間走動，點一下可以摸摸牠們，往右走會穿過樹林來到沙灘和海，還能潛到海底；天氣會自己改變，鏡頭可以從平視升到俯視"></canvas>
 
 <div id="sign" aria-hidden="true">
   <canvas id="glyphs" width="1" height="1"></canvas>
@@ -210,6 +233,8 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
 <p id="toast" class="slab" role="status"></p>
 
 <div id="tag" class="slab" aria-hidden="true"></div>
+<div id="sea-tag" class="slab" aria-hidden="true"><b></b><span></span></div>
+<div id="sea-gauge" class="slab" role="slider" tabindex="0" aria-label="深度" aria-orientation="vertical" aria-valuemin="-60" aria-valuemax="100" aria-valuenow="0" aria-valuetext="海平面"><canvas id="sea-gauge-c"></canvas><div id="sea-depth" class="slab"><b></b><span></span><small></small></div></div>
 <div id="bubble" class="slab" role="group" aria-label="可以做的事" hidden>
   <div id="bub-1"><p id="bub-n"></p><canvas id="bub-h" role="img" width="40" height="7"></canvas></div>
   <p id="bub-s"></p>
@@ -224,7 +249,8 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
     <h3>聲音</h3>
     <label>音量<input id="s-vol" type="range" min="0" max="100" data-k="vol" data-u="%"><output></output></label>
     <label>風與樹葉<input id="s-wind" type="range" min="0" max="150" data-k="wind_" data-u="%"><output></output></label>
-    <label>雨與流水<input id="s-water" type="range" min="0" max="150" data-k="water" data-u="%"><output></output></label>
+    <label>雨、流水與海浪<input id="s-water" type="range" min="0" max="150" data-k="water" data-u="%"><output></output></label>
+    <label>水下<input id="s-under" type="range" min="0" max="150" data-k="under" data-u="%"><output></output></label>
     <label>動物<input id="s-animal" type="range" min="0" max="150" data-k="animal" data-u="%"><output></output></label>
     <h3>畫面</h3>
     <fieldset class="seg"><legend>鏡頭</legend><div>
@@ -235,17 +261,21 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
     <label>景深<input id="s-dof" type="range" min="0" max="160" data-k="dof" data-u="%"><output></output></label>
     <label>光束<input id="s-shaft" type="range" min="0" max="160" data-k="shafts" data-u="%"><output></output></label>
     <label>空氣粒子<input id="s-dust" type="range" min="0" max="200" data-k="dust" data-u="%"><output></output></label>
-    <h3>森林</h3>
+    <h3>天氣與鏡頭</h3>
     <label>風力<input id="s-force" type="range" min="0" max="250" data-k="wind" data-u="%"><output></output></label>
     <label>換天氣間隔<input id="s-hold" type="range" min="15" max="180" step="1" data-k="hold" data-u=" 秒"><output></output></label>
     <label class="sw" for="s-cam">自動運鏡<input id="s-cam" type="checkbox" data-k="cam"></label>
+    <label class="sw" for="s-tag">海洋生物的名牌<input id="s-tag" type="checkbox" data-k="tag"></label>
     <h3>操作</h3>
     <dl>
+      <dt>往右一直走</dt><dd>穿過樹林，走到沙灘和海</dd>
       <dt>點小屋</dt><dd>進屋，屋裡的家具也能點</dd>
       <dt>點動物</dt><dd>摸摸、餵食、取名字、看族譜</dd>
       <dt>點樹、花、樹叢</dt><dd>搖樹、摘花、採莓果</dd>
       <dt>點地面、池塘</dt><dd>撒種子、餵魚和鴨子</dd>
       <dt>移動滑鼠</dt><dd>帶起一陣風，撥動草葉</dd>
+      <dt>在海上往上拖</dt><dd>潛進海裡，左邊的標尺看深度</dd>
+      <dt>點魚、點水面</dt><dd>跟著牠游、撒飼料</dd>
       <dt>上下拖曳</dt><dd>升降鏡頭，從平視到俯視</dd>
       <dt>左右拖曳</dt><dd>平移鏡頭</dd>
       <dt>方向鍵、滾輪</dt><dd>同樣能升降與平移</dd>

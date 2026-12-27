@@ -2,7 +2,7 @@
    沒有任何音檔。風聲跟著同一個風場、雨滴密度跟著雨量、鳥叫來自畫面上真正停在枝頭的那隻鳥，
    左右聲道與遠近依照聲源在畫面中的位置 */
 const Sound = (window.Sound = (() => {
-  let ac = null, master, comp, bus = {}, rev, revIn, muffle, noiseB = {}, loops = {}, ready = false, muted = false, vol = 0.8, voices = 0, last = {};
+  let ac = null, master, comp, bus = {}, rev, revIn, muffle, noiseB = {}, loops = {}, ready = false, muted = false, vol = 0.8, voices = 0, nearK = 1, far = false, cut = 0, last = {};
   const now = () => ac.currentTime, rnd = (a, b) => a + Math.random() * (b - a), db = (v) => Math.pow(10, v / 20);
   const MIX = { wind: 1, water: 1, animal: 1 }; let indoor = false, inK = 0, tFire = 0;
 
@@ -26,18 +26,19 @@ const Sound = (window.Sound = (() => {
   /* 依世界座標求左右位置與距離衰減 */
   function place(o) {
     if (o.room) return { pan: clamp((o.x - o.cx) / 260, -0.8, 0.8), g: 1, far: 0 };
-    const x = o.x ?? o, z = o.z ?? 0, w = Math.max(90, DIST - z * CAM.c), p = DIST / w, dx = (x - CAM.x) * p / (VIEW.W * 0.5), dy = (z * CAM.s * p) / (VIEW.H * 0.7), a = Math.hypot(dx, dy);
+    const x = o.x ?? o, z = o.z ?? 0, w = Math.max(90, CAM.d - z * CAM.c), p = CAM.f / w, dx = (x - CAM.x) * p / (VIEW.W * 0.5), dy = (z * CAM.s * p) / (VIEW.H * 0.7), a = Math.hypot(dx, dy);
     return { pan: clamp(dx * 0.75, -0.9, 0.9), g: clamp(1.15 - a * 0.45, 0, 1) * (a > 1.25 ? clamp(2.1 - a) : 1) * clamp(Math.pow(p, 0.9), 0.12, 1.3), far: clamp(a * 0.4 + Math.max(0, 1 / p - 1) * 0.5) };
   }
   /* 一次性的發聲點：音量、定位、殘響量；結束後自行釋放 */
   function spotAt(at, gain, wet, busName, life) {
-    const q = place(at); if (q.g * gain < 0.004 || voices > 46) return null; voices++; const g = G(gain * q.g), p = pan(q.pan, bus[busName]); g.connect(p); const w = G(wet + q.far * 0.25, revIn); p.connect(w); setTimeout(() => { voices--; g.disconnect(); p.disconnect(); w.disconnect(); }, life * 1000 + 300); return g;
+    const q = place(at); if (q.g * gain < 0.004 || voices > 46 || far) return null; voices++; const g = G(gain * q.g), p = pan(q.pan, bus[busName]); g.connect(p); const w = G(wet + q.far * 0.25, revIn); p.connect(w); setTimeout(() => { voices--; g.disconnect(); p.disconnect(); w.disconnect(); }, life * 1000 + 300); return g;
   }
   const env = (p, t, pts) => { p.cancelScheduledValues(t); p.setValueAtTime(Math.max(1e-4, pts[0][1]), t + pts[0][0]); for (let i = 1; i < pts.length; i++) p.exponentialRampToValueAtTime(Math.max(1e-4, pts[i][1]), t + pts[i][0]); };
   /* 音調：頻率曲線、音量曲線，可加顫音與泛音 */
   function tone(out, t, dur, fr, am, o = {}) { const s = ac.createOscillator(), g = G(0, out); s.type = o.type || 'sine'; env(s.frequency, t, fr); env(g.gain, t, am); if (o.vib) { const v = ac.createOscillator(), vg = G(o.vib[1]); v.frequency.value = o.vib[0]; v.connect(vg); vg.connect(s.frequency); v.start(t); v.stop(t + dur + 0.05); } if (o.fm) { const m = ac.createOscillator(), mg = G(o.fm[1]); m.frequency.value = o.fm[0]; m.connect(mg); mg.connect(s.frequency); m.start(t); m.stop(t + dur + 0.05); } if (o.am) { const m = ac.createOscillator(), mg = G(o.am[1]), ag = G(1); m.type = o.am[2] || 'sine'; m.frequency.value = o.am[0]; m.connect(mg); mg.connect(ag.gain); g.disconnect(); g.connect(ag); ag.connect(out); m.start(t); m.stop(t + dur + 0.05); } s.connect(g); s.start(t); s.stop(t + dur + 0.05); return s; }
   /* 噪音顆粒：腳步、撥葉、水花 */
   function grain(out, t, dur, buf, type, f0, f1, q, peak, o = {}) { const s = src(noiseB[buf], true, o.rate || 1), f = F(type, f0, q), g = G(0, out); f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); const at = o.at ?? 0.006; g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(peak, t + at); g.gain.exponentialRampToValueAtTime(1e-4, t + dur); s.connect(f); f.connect(g); s.start(t, Math.random() * 2); s.stop(t + dur + 0.02); }
+  const lev = () => (muted ? 0 : vol * nearK);
   const gate = (k, ms) => { const t = performance.now(); if (last[k] && t - last[k] < ms) return false; last[k] = t; return true; };
 
   /* ── 環境音床 ── */
@@ -62,7 +63,7 @@ const Sound = (window.Sound = (() => {
   /* 每一幀依畫面狀態調整音床 */
   let tDrop = 0, tRustle = 0, tBub = 0, tFar = 1, tFlake = 0;
   function update(dt) {
-    if (!ready || ac.state !== 'running') return; const E = Weather.env, t = now(), w = Math.abs(Wind.now), set = (p, v, k = 0.18) => p.setTargetAtTime(v, t, k), quiet = 1 - E.aMuffle * 0.55, cold = Weather.acc.cover;
+    if (far || !ready || ac.state !== 'running') return; const E = Weather.env, t = now(), w = Math.abs(Wind.now), set = (p, v, k = 0.18) => p.setTargetAtTime(v, t, k), quiet = 1 - E.aMuffle * 0.55, cold = Weather.acc.cover;
     inK += ((indoor ? 1 : 0) - inK) * Math.min(1, dt * 5); set(muffle.frequency, lerp(lerp(19000, 5200, clamp(E.aMuffle * 1.2)), 620, inK), 0.15);
     // 屋裡的爐火：低低的呼呼聲，加上不規則的劈啪
     if (indoor) { tFire -= dt; if (tFire < 0) { tFire = Math.random() < 0.3 ? rnd(0.02, 0.08) : rnd(0.12, 0.6); const o = spotAt({ room: 1, x: indoor.x, cx: indoor.cx }, rnd(0.03, 0.11), 0.06, 'home', 0.3); if (o) { grain(o, t, rnd(0.008, 0.03), 'white', 'bandpass', rnd(1500, 4800), rnd(800, 1800), 1.4, rnd(0.7, 1.6), { at: 0.001 }); if (Math.random() < 0.25) grain(o, t, 0.06, 'brown', 'lowpass', 500, 160, 0.8, 1.6, { at: 0.002 }); } } }
@@ -89,7 +90,7 @@ const Sound = (window.Sound = (() => {
 
   /* ── 雷：先是劈啪撕裂，再來是滾過山谷的低頻 ── */
   function thunder(delay, pw = 1, p = 0) {
-    if (!ready) return; const t = now() + delay, near = clamp(1 - delay / 2.8), out = G(0.52 * pw), pn = pan(p * 0.6, bus.water); out.connect(pn); pn.connect(G(0.5, revIn)); setTimeout(() => { out.disconnect(); pn.disconnect(); }, (delay + 9) * 1000);
+    if (!ready || far) return; const t = now() + delay, near = clamp(1 - delay / 2.8), out = G(0.52 * pw), pn = pan(p * 0.6, bus.water); out.connect(pn); pn.connect(G(0.5, revIn)); setTimeout(() => { out.disconnect(); pn.disconnect(); }, (delay + 9) * 1000);
     if (near > 0.3) for (let i = 0; i < 5; i++) grain(out, t + i * rnd(0.015, 0.06), rnd(0.08, 0.3), 'white', 'bandpass', rnd(1200, 4200), rnd(300, 900), 0.6, 0.55 * near, { at: 0.002 });
     const s = src(noiseB.brown, true, 0.6), f = F('lowpass', 90 + near * 240, 0.5), g = G(0, out), dur = rnd(4.5, 7.5); let a = t; g.gain.setValueAtTime(1e-4, t); g.gain.linearRampToValueAtTime(1.5, t + 0.05 + (1 - near) * 0.5); a += 0.4; while (a < t + dur) { const k = 1 - (a - t) / dur; g.gain.linearRampToValueAtTime(rnd(0.35, 1.25) * k * k + 0.02, a); f.frequency.linearRampToValueAtTime(rnd(60, 130) + near * 190 * k, a); a += rnd(0.16, 0.55); } g.gain.linearRampToValueAtTime(1e-4, t + dur + 0.3); s.connect(f); f.connect(g); s.start(t); s.stop(t + dur + 0.5);
     tone(out, t, 1.6, [[0, 58], [1.5, 30]], [[0, 0.001], [0.05, 0.6 * pw], [1.5, 0.001]]);
@@ -111,10 +112,12 @@ const Sound = (window.Sound = (() => {
       if (ready) { if (ac.resume) await ac.resume(); return true; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !ctx) return false; ac = ctx || new AC({ latencyHint: 'interactive' });
       comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 4; comp.attack.value = 0.006; comp.release.value = 0.25; master = G(0); const lim = ac.createWaveShaper(), cv = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const y = (i / 1024 - 1) * 3, a = Math.abs(y); cv[i] = Math.sign(y) * (a < 0.6 ? a : 0.6 + 0.34 * Math.tanh((a - 0.6) / 0.34)); } lim.curve = cv; lim.connect(master); comp.connect(G(1.55 / 3, lim)); master.connect(ac.destination); muffle = F('lowpass', 19000, 0.4, comp);
       for (const k of ['wind', 'water', 'animal']) bus[k] = G(MIX[k], muffle); bus.home = G(1, comp); rev = ac.createConvolver(); rev.normalize = false; rev.buffer = impulse(); revIn = G(0.5, rev); rev.connect(G(0.16, muffle));
-      noiseB = { white: noise(4, 'white'), pink: noise(5, 'pink'), brown: noise(6, 'brown') }; bed(); ready = true; if (ac.resume && !ctx) await ac.resume().catch(() => {}); master.gain.setTargetAtTime(muted ? 0 : vol, now(), ctx ? 0.02 : 0.9); return true;
+      noiseB = { white: noise(4, 'white'), pink: noise(5, 'pink'), brown: noise(6, 'brown') }; bed(); ready = true; if (ac.resume && !ctx) await ac.resume().catch(() => {}); master.gain.setTargetAtTime(lev(), now(), ctx ? 0.02 : 0.9); return true;
     },
     update,
-    setMuted(m) { muted = m; if (ready) master.gain.setTargetAtTime(m ? 0 : vol, now(), 0.12); }, setVolume(v) { vol = v; if (ready && !muted) master.gain.setTargetAtTime(v, now(), 0.05); }, setMix(k, v) { MIX[k] = v; if (ready) bus[k].gain.setTargetAtTime(v, now(), 0.08); }, get mix() { return MIX; },
+    setMuted(m) { muted = m; if (ready) master.gain.setTargetAtTime(lev(), now(), 0.12); }, setVolume(v) { vol = v; if (ready && !muted) master.gain.setTargetAtTime(lev(), now(), 0.05); },
+    /* 離得多近：0 完全聽不到，過一會兒就把整組聲音拔掉省電 */
+    near(k, dt) { if (Math.abs(k - nearK) > 0.003 || (k === 0) !== (nearK === 0)) { nearK = k; if (ready) master.gain.setTargetAtTime(lev(), now(), 0.12); } if (!ready) return; if (k > 0) { cut = 0; if (far) { far = false; master.connect(ac.destination); } } else if (!far && (cut += dt) > 1.6) { far = true; master.disconnect(); } }, get far() { return far; }, setMix(k, v) { MIX[k] = v; if (ready) bus[k].gain.setTargetAtTime(v, now(), 0.08); }, get mix() { return MIX; },
     tap(n) { master.connect(n); }, untap(n) { try { master.disconnect(n); } catch {} },
     suspend() { if (ready && ac.suspend) ac.suspend(); }, resume() { if (ready && ac.resume) ac.resume(); },
     thunder,

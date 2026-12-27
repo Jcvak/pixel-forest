@@ -53,7 +53,7 @@ const Play = {
     for (const p of [0.7, 0.9, 1.1, 1.3]) { const [x, , z] = airAt(mx, my, p); World.kicks.push({ x: x - 24, z, r: 70, s: 3, v: -9 }, { x: x + 24, z, r: 70, s: 3, v: 9 }); }
   },
   /* 門打開，走進小屋 */
-  goHome() { Home.doorTo = 1; snd('door', { x: Home.dx, z: -10 }, 1); Room.enter(); },
+  goHome() { Home.doorTo = 1; snd('door', Home.out, 1); Room.enter(); },
 
   /* ── 花草樹木 ── */
   flower(p) {

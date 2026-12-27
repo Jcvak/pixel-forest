@@ -10,12 +10,12 @@ const Room = {
   swap(fn) { if (this.tr) return; this.tr = { t: 0, fn, done: false }; },
   enter() { this.swap(() => this.arrive()); },
   arrive() {
-    if (!Prefs.v.met) UI.usedTap(); const K = this.cam; this.on = true; this.back = { x: Cam.x, e: Cam.e }; Cam.to = null; Cam.goal = null; Cam.v = Cam.ev = 0; Cam.intro = 0; Play.close(); Home.doorTo = 0;
+    if (!Prefs.v.met) UI.usedTap(); if (Shore.sea) Shore.home(-236); const K = this.cam; this.on = true; this.back = { x: Cam.x, e: Cam.e }; Cam.to = null; Cam.goal = null; Cam.v = Cam.ev = 0; Cam.intro = 0; Play.close(); Home.doorTo = 0;
     K.e = 0.26; this.aim(); K.x = K.fit ? this.rest() : clamp(-30 - K.sh, -K.lim, K.lim); K.goal = null; K.v = K.ev = 0; this.held = 0; this.fr = 0; this.ear0.cx = K.x; Sound.inside && Sound.inside(this.ear0); snd('door', this.ear(-30), 0); if (!this.told) { this.told = true; UI.toast('點家具會有反應，點門口的踏墊就能出門', 4.5); }
   },
   /* 回到森林，鏡頭停在進屋前的地方 */
   leave() {
-    if (!this.on) return; this.on = false; const q = this.back; Cam.x = q.x; Cam.e = CAM.e = q.e; Cam.v = Cam.ev = 0; Cam.goal = null; Cam.userT = Math.max(Cam.userT, 22); Sound.inside && Sound.inside(false); Home.door = Home.doorTo = 1; later(1.5, () => { if (!this.on) { Home.doorTo = 0; snd('door', { x: Home.dx, z: -10 }, 0); } });
+    if (!this.on) return; this.on = false; const q = this.back; Cam.x = q.x; Cam.e = CAM.e = q.e; Cam.v = Cam.ev = 0; Cam.goal = null; Cam.userT = Math.max(Cam.userT, 22); Sound.inside && Sound.inside(false); Home.door = Home.doorTo = 1; later(1.5, () => { if (!this.on) { Home.doorTo = 0; snd('door', Home.out, 0); } });
   },
   exit() { if (!this.on || this.tr) return; Play.close(); snd('door', this.ear(-30), 1); this.swap(() => this.leave()); },
 
@@ -51,7 +51,7 @@ const Room = {
       const d = this.rest() - K.x; K.v = this.held > 0 || !K.fit || Math.abs(d) < 3 ? approach(K.v, 0, 3, dt) : approach(K.v, clamp(d * 0.7, -120, 120), 2.6, dt); }
     if (!Cam.drag) K.x += K.v * dt; if (Math.abs(K.x) > K.lim) { K.x = approach(K.x, clamp(K.x, -K.lim, K.lim), 9, dt); K.v = 0; } if (Cam.ekeys) { K.goal = null; K.ev = approach(K.ev, Cam.ekeys * 0.6, 6, dt); } else if (K.goal !== null) { K.e = approach(K.e, K.goal, still ? 60 : 6.5, dt); K.ev = 0; if (Math.abs(K.goal - K.e) < 0.001) K.goal = null; } else if (!Cam.drag) K.ev = approach(K.ev, 0, 3.4, dt); if (!Cam.drag) K.e += K.ev * dt; if (K.e < 0 || K.e > 1) { K.e = clamp(K.e); K.ev = 0; }
     // 屋外的鏡頭站在小屋後窗的位置，平視林子深處；和屋裡的鏡頭一起左右移動，窗景就有真正的視差
-    Cam.x = CAM.x = -290 + K.x; Cam.e = CAM.e = 0; CAM.y = 0; Cam.shotT = 0; DOF.focus = approach(DOF.focus, 0.72, 1.7, dt); this.ear0.cx = K.x;
+    Cam.x = CAM.x = -290 + K.x; Cam.e = CAM.e = 0; CAM.sway = 0; Cam.shotT = 0; DOF.focus = approach(DOF.focus, 0.72, 1.7, dt); this.ear0.cx = K.x;
   },
 
   /* ── 點擊 ── */
@@ -93,13 +93,13 @@ const Room = {
     const I = GLX.inst; I.n = 0; for (const e of this.emo) { const u = e.t / 1.7, q = this.proj(e.x, e.h, e.z); pushInst(I, Math.floor(q[0] + PAD + e.dx + Math.sin(e.t * 4 + e.dx) * 1.6), Math.floor(q[1] + PAD - 4 - u * 15), 0.985, F_NOSNOW | F_NODAP, Emote.ref[e.k], 0, 0, 0, 0, 1.2, 0, 0, 0, 0, clamp(e.t * 6) * clamp((1 - u) * 3)); }
     Stage.n = 0; this.emit(L); flushParticles(); uploadInst(I); uploadInst(GLX.part); PUP.upload();
     gl.disable(gl.CULL_FACE); gl.depthMask(true); bindRT(RT.light); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); bindRT(RT.L); BLEND.off(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    const base = { uRTs: rts, uTime: now % 1000, uCam: [K.xc + PAD, K.yc + PAD, K.s, K.c], uRamp: bindT(2, GLX.ramp), uNoise: bindT(3, GLX.noise), uGobo: bindT(4, GLX.gobo), uA: bindT(0, MAIN_ATLAS.tA), uB: bindT(1, MAIN_ATLAS.tB) }, wn = Math.abs(Wind.now);
+    const base = { uRTs: rts, uTime: now % 1000, uCam: [K.xc + PAD, K.yc + PAD, K.s, K.c], uCam3: [DIST, 1, 0, 0], uRamp: bindT(2, GLX.ramp), uNoise: bindT(3, GLX.noise), uGobo: bindT(4, GLX.gobo), uA: bindT(0, MAIN_ATLAS.tA), uB: bindT(1, MAIN_ATLAS.tB) }, wn = Math.abs(Wind.now);
     useP('room', { ...base, ...L, uCam2: [K.x, 0, K.Z, K.D], uAct: [this.sway, this.vase, this.sw], uWin: RM.win, uWinO: O, uWinT: bindT(7, RT.back.t), uBandZ: [RM.z0 - 15, dz, RM.z0, 0], uGoboT: [now * 1.6 + Math.sin(now * 0.7) * (1.6 + wn * 3), Math.cos(now * 0.5) * (1.2 + wn * 2)], uBx: RM.shade, uNB: RM.nb0, uFire: this.fire, uLampI: this.lampK, uOver: sstep(0.3, 0.62, K.e) });
     gl.bindVertexArray(RM.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, RM.mesh.n); gl.bindVertexArray(null);
     if (I.n) { useP('sprite', { ...base, uA: bindT(0, PUP.tA), uB: bindT(1, PUP.tB), uLight: bindT(5, RT.light.t), uShadow: bindT(6, RT.shadow.t), uL: [0, -0.6, 0.8], uSunTint: [1, 0.9, 0.76], uAmbTint: [0.98, 0.94, 0.98], uFogCol: [0, 0, 0], uGlowCol: [0, 0, 0], uSunI: 0.6, uAmbI: 0.3 + L.day * 0.1, uRim: 0.5, uDapple: 0, uSnow: 0, uWet: 0, uLayerExp: 1, uCloudSh: 0, uFlash: FX.flash * 0.25, uGlowMat: 1, uLamp: 1, uTop: 0, uSunPx: [-999, -999], uGoboT: [0, 0], uFlutT: World.flutT, uShadowI: 0, uShO: [0, 0], uCam2: [K.x, 0, 0, K.D] }); drawInst(I, 0, I.n); } gl.disable(gl.DEPTH_TEST);
     if (AIR.p1 > AIR.p0) { bindRT(RT.Lc); BLEND.layer(); useP('part', { uRTs: rts, uOf: [0, 0] }); drawInst(GLX.part, AIR.p0, AIR.p1 - AIR.p0); BLEND.off(); }
     bindRT(RT.hi); BLEND.off(); useP('copy', { uT: bindT(7, RT.r1.t), uK: lerp(0.5, 0.3, L.day) }); drawFull(); BLEND.over(); useP('comp', { uT: bindT(7, RT.L.t), uB: bindT(8, RT.L.t), uRTs: rts, uScale: S, uPadd: PAD, uOff: [0, 0], uMix: 0, uAlpha: 1 }); drawFull(); bloomPass(RT.L, 0.62);
-    bindRT(null); useP('final', { uT: bindT(7, RT.hi.t), uBloom: bindT(8, RT.b1.t), uBloom2: bindT(9, RT.b2.t), uRays: bindT(10, RT.r1.t), uBk: screenUV(), uRayCol: [0, 0, 0], uRayI: 0, uBloomI: 0.42 * FX.bloom, uLift: [0.006, 0.004, 0.01], uGain: [1.02, 1, 0.98], uExp: 1.04, uCon: 0.3, uSat: 1.08, uVig: 0.42, uTime: now, uAsp: VIEW.W / VIEW.H, uFlash: 0, uFade: (FX.fade ?? 1) * this.dim }); drawFull();
+    bindRT(null); useP('final', { uT: bindT(7, RT.hi.t), uBloom: bindT(8, RT.b1.t), uBloom2: bindT(9, RT.b2.t), uRays: bindT(10, RT.r1.t), uBk: screenUV(), uRayCol: [0, 0, 0], uRayI: 0, uSeaK: 0, uBloomI: 0.42 * FX.bloom, uLift: [0.006, 0.004, 0.01], uGain: [1.02, 1, 0.98], uExp: 1.04, uCon: 0.3, uSat: 1.08, uVig: 0.42, uTime: now, uAsp: VIEW.W / VIEW.H, uFlash: 0, uFade: (FX.fade ?? 1) * this.dim }); drawFull();
   },
   emit(L) {
     const t = World.time, put = (x, h, z, s, ty, add, r, g, b, a) => { const q = this.proj(x, h, z); pp(G_AIR, q[0] + PAD, q[1] + PAD, s * q[2], ty, 0, 0, add, r, g, b, a); }, [a0, h0, a1, h1] = RM.win, K = L.uSunK, sun = L.uSunC[0] + L.uSunC[2];

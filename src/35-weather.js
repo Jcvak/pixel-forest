@@ -9,7 +9,7 @@ const BASE_ENV = {
   sunI: 0.72, sunTint: [1.12, 1.03, 0.8], ambI: 0.43, ambTint: [0.62, 0.8, 0.88], light: nrm(0.35, -0.75, 0.45), rim: 0.35,
   fogCol: '#a3d0c8', fogD: 1, mist: 0.15, glowCol: '#cfe3ae',
   shaft: 0.38, rayI: 0.2, rayCol: '#ffeeb0', dapple: 0.75, shK: [0.35, 0.32], shI: 0.62, cloudShadow: 0.35,
-  wind: 0.28, gust: 0.5, rain: 0, snow: 0, storm: 0, wet: 0, puddle: 0, cover: 0, ice: 0,
+  wind: 0.28, gust: 0.5, rain: 0, snow: 0, storm: 0, meteor: 0, wet: 0, puddle: 0, cover: 0, ice: 0,
   pollen: 0, firefly: 0, leaf: 0.2, seed: 0, bokeh: 0, dew: 0, drip: 0, glowMat: 0,
   deep: '#0f3f52', shallow: '#3f8a86',
   exp: 1.02, con: 0.36, sat: 1.12, vig: 0.34, bloom: 0.3, lift: [0, 0, 0], gain: [1, 1, 1],
@@ -106,9 +106,12 @@ const WEATHERS = {
     wind: 0.1, gust: 0.2, snow: 0.12, cover: 1, ice: 0.95, glowMat: 0.9, leaf: 0, exp: 1.12, con: 0.3, sat: 1.12, bloom: 0.8, vig: 0.46, deep: '#0a2236', shallow: '#235063', aOwl: 0.6, aWind: 0.22, aMuffle: 0.6,
   },
 };
-const WEATHER_KEYS = ['sunny', 'dawn', 'sunset', 'overcast', 'windy', 'rain', 'storm', 'rainbow', 'fog', 'snow', 'night', 'aurora'];
+/* 這兩種夜晚的主角在海邊；在樹林裡是月色比較淡、星星比較多的夜 */
+WEATHERS.tears = { ...WEATHERS.night, name: '藍眼淚', note: '往右走到海邊，浪會發光', sky0: '#040818', sky1: '#0a1434', sky2: '#12264c', sky3: '#234468', sunX: 0.8, sunY: 0.1, sunSize: 8, halo: 0.4, sunI: 0.38, stars: 1.1, cloud: 0.12, shaft: 0.1, rayI: 0.12, fogCol: '#172b4a' };
+WEATHERS.meteor = { ...WEATHERS.night, name: '流星夜', note: '沒有月亮，星星特別多', sky0: '#070a22', sky1: '#0f1a42', sky2: '#20366a', sky3: '#40558a', sunSize: 0, halo: 0, sunI: 0.34, stars: 1.5, meteor: 1, cloud: 0.05, shaft: 0, rayI: 0, fogCol: '#22365c' };
+const WEATHER_KEYS = ['sunny', 'dawn', 'sunset', 'overcast', 'windy', 'rain', 'storm', 'rainbow', 'fog', 'snow', 'night', 'aurora', 'tears', 'meteor'];
 /* 隨機輪播的權重：保留意外感，但讓某些天氣自然地接在一起 */
-const NEXT_BIAS = { rain: { rainbow: 4, storm: 2 }, storm: { rainbow: 5, rain: 2 }, sunset: { night: 5 }, night: { dawn: 5 }, snow: { aurora: 4 }, aurora: { dawn: 3 }, overcast: { rain: 3, snow: 2, windy: 2 }, fog: { dawn: 2, sunny: 2 }, dawn: { sunny: 3, fog: 2 } };
+const NEXT_BIAS = { rain: { rainbow: 4, storm: 2 }, storm: { rainbow: 5, rain: 2 }, sunset: { night: 5, tears: 2, meteor: 2 }, night: { dawn: 5, tears: 2 }, tears: { dawn: 4 }, meteor: { dawn: 5 }, snow: { aurora: 4 }, aurora: { dawn: 3 }, overcast: { rain: 3, snow: 2, windy: 2 }, fog: { dawn: 2, sunny: 2 }, dawn: { sunny: 3, fog: 2 } };
 
 const envVal = (v) => (typeof v === 'string' ? hex3(v) : Array.isArray(v) ? v.slice() : v);
 const ENVS = {}; for (const k of WEATHER_KEYS) { ENVS[k] = {}; const src = { ...BASE_ENV, ...WEATHERS[k] }; for (const q in BASE_ENV) ENVS[k][q] = envVal(src[q]); }
@@ -125,7 +128,7 @@ const Weather = {
   },
   pickNext() {
     const bias = NEXT_BIAS[this.key] || {}; let sum = 0; const W = [];
-    for (const k of WEATHER_KEYS) { if (k === this.key || k === this.prev) continue; const w = (k === 'aurora' ? 0.5 : 1) * (bias[k] || 1); sum += w; W.push([k, w]); }
+    for (const k of WEATHER_KEYS) { if (k === this.key || k === this.prev) continue; const w = (k === 'aurora' || k === 'tears' || k === 'meteor' ? 0.5 : 1) * (bias[k] || 1); sum += w; W.push([k, w]); }
     let r = R() * sum; for (const [k, w] of W) { r -= w; if (r <= 0) return k; } return W[0][0];
   },
   update(dt) {

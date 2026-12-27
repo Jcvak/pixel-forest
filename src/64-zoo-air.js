@@ -20,7 +20,7 @@ function fly(c, dt, tx, th, tz, sp, k, lift = 0) {
 const SONG = { robin: 0, tit: 1, blue: 2, sparrow: 3, red: 4, finch: 5 };
 AI.bird = (c, dt) => {
   const g = c.g, s = absent(c, dt); c.over = null;
-  if (s) { if (s === 'enter') { const z = R.range(-160, 90), sd = R.sign(), p = DIST / (DIST - z * CAM.c - 90 * CAM.s); c.z = z; c.x = CAM.x + sd * (VIEW.half + 18) / Math.max(0.5, p); c.h = R.range(70, 150); c.hid = false; c.vx = -sd * 70; c.vh = c.vz = 0; c.a = sd > 0 ? PI : 0; flyTo(c); } return; }
+  if (s) { if (s === 'enter') { const z = R.range(-160, 90), sd = R.sign(), p = CAM.f / (CAM.d - z * CAM.c - 90 * CAM.s); c.z = z; c.x = CAM.x + sd * (VIEW.half + 18) / Math.max(0.5, p); c.h = R.range(70, 150); c.hid = false; c.vx = -sd * 70; c.vh = c.vz = 0; c.a = sd > 0 ? PI : 0; flyTo(c); } return; }
   c.fast = false; const th = threat(c, 58), wet = Eco.rain > 0.25 || Eco.cold;
   if (c.st === 'fly') {
     if (c.pc) [c.tx, c.th, c.tz] = perchAt(c.pc); const hd = Math.hypot(c.tx - c.x, c.tz - c.z), d0 = Math.hypot(hd, c.th - c.h), arc = c.leave ? 0 : clamp(hd / 160) * 26; c.fast = true;
@@ -164,7 +164,7 @@ function updateKoi(dt) {
 }
 
 function updateBugs(dt) {
-  const t = World.time, wB = habit('butterfly'), wD = habit('dragonfly'), wBat = habit('bat'), side = (z) => CAM.x + R.sign() * (VIEW.half + 12) * (1 - z * CAM.c / DIST), move = (b) => { b.x += b.vx * dt; b.h += b.vh * dt; b.z += b.vz * dt; };
+  const t = World.time, wB = habit('butterfly'), wD = habit('dragonfly'), wBat = habit('bat'), side = (z) => CAM.x + R.sign() * (VIEW.half + 12) * (CAM.d - z * CAM.c) / CAM.f, move = (b) => { b.x += b.vx * dt; b.h += b.vh * dt; b.z += b.vz * dt; };
   for (const b of Bugs.b) { // 蝴蝶：訪花、歇腳，游標停久了會來停在上面
     const want = b.i / 9 < wB && Eco.rain < 0.1; b.t += dt; if (!b.on) { if (want && (b.wait -= dt) < 0) { b.on = true; b.z = R.range(-60, 130); b.x = side(b.z); b.h = R.range(10, 60); b.st = 0; b.tgt = null; b.t = 0; } continue; } const w = Wind.local(b.x, b.z);
     let tgt = b.tgt; const guest = b.i === 0 && Mouse.on && Mouse.idle > 2.2 && Mouse.idle < 60 && !Mouse.down, near = () => airAt(Mouse.sx, Mouse.sy, 1.18); if (guest) tgt = { at: near, m: 1 }; else if (b.st === 1 && b.guest) { b.st = 0; b.tgt = null; b.guest = 0; b.t = 0; b.vh = 40; }

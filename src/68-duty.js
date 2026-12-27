@@ -10,7 +10,7 @@ const COVER = { static: 1, trunk: 1, log: 1, bush: 1, stump: 1 }, BODY = [[0, 6]
 function covered(x, z, h = 0, f = 1, g = 1) {
   proj(x, h, z); const p = PR.p, X = PR.x, Y = PR.y, k = p * lerp(1, 0.55, CAM.top), L = []; if (p <= 0 || X < -20 || X > VIEW.W + 20) return 0;
   for (const b of BANDS) if (b.vis && b.i > 3 && b.i < 11 && b.z1 > z) for (const q of b.plants) if (COVER[q.kind] && q.z > z + 2 && q.sy > -900 && q.gr > 0.5 && Math.abs(q.sx - X) < q.ref.w * q.sk + 8 * p) L.push(q);
-  let n = 0; for (const [a, u] of BODY) { const sx = X + a * g * p, sy = Y - u * f * k, H = z < Home.z1 && Math.abs(x - Home.dx) < 170 ? Home.hit(sx, sy) : null; if ((H && H.z > z) || L.some((q) => onSprite(q, sx, sy, 0))) n++; } return n / BODY.length;
+  let n = 0; for (const [a, u] of BODY) { const sx = X + a * g * p, sy = Y - u * f * k, H = z < Home.cz + 60 && Math.abs(x - Home.cx) < 170 ? Home.hit(sx, sy) : null; if ((H && H.z > z) || L.some((q) => onSprite(q, sx, sy, 0))) n++; } return n / BODY.length;
 }
 const flowerOf = (p) => { for (const k in A.flower) if (A.flower[k].includes(p.ref)) return k; return 'daisy'; };
 

@@ -52,7 +52,7 @@ const Nav = {
     const { W, D, S } = this, n = W * D; this.b = new Uint8Array(n); this.c = new Float32Array(n); this.gs = new Float64Array(n); this.fr = new Int32Array(n); this.id = new Int32Array(n); this.cl = new Int32Array(n);
     for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const x = this.x0 + (i + 0.5) * S, z = this.z0 + (j + 0.5) * S, k = j * W + i; this.b[k] = i < 1 || j < 1 || i > W - 2 || j > D - 2 || Pond.e(x, z) > -0.08 ? 1 : 0; this.c[k] = Gmap.trail(x, z) > 0.45 ? 0.6 : 1; }
     for (const [x, z, r] of World.block) { const q = r + 5, [i0, j0] = this.ij(x - q, z - q), [i1, j1] = this.ij(x + q, z + q); for (let j = Math.max(0, j0); j <= Math.min(D - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(W - 1, i1); i++) if (Math.hypot(this.x0 + (i + 0.5) * S - x, this.z0 + (j + 0.5) * S - z) < q) this.b[j * W + i] = 1; }
-    for (const [x0, z0, x1, z1] of World.rects) { const m = 5, [i0, j0] = this.ij(x0 - m, z0 - m), [i1, j1] = this.ij(x1 + m, z1 + m); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = this.x0 + (i + 0.5) * S, z = this.z0 + (j + 0.5) * S; if (x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m) this.b[j * W + i] = 1; } }
+    for (const [x0, z0, x1, z1] of World.rects) { const m = 5, [i0, j0] = this.ij(Home.cx - 90, Home.cz - 90), [i1, j1] = this.ij(Home.cx + 90, Home.cz + 90); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const [x, z] = Home.lc(this.x0 + (i + 0.5) * S, this.z0 + (j + 0.5) * S); if (x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m) this.b[j * W + i] = 1; } }
     // 被圍住、從院子走不到的小空隙也算擋住：不然會挑中那裡當目的地，結果一步都動不了
     const see = new Uint8Array(n), q = [this.free(-296, 74)]; see[q[0]] = 1; while (q.length) { const k = q.pop(); for (const m of [k - 1, k + 1, k - W, k + W]) if (!see[m] && !this.b[m]) { see[m] = 1; q.push(m); } } for (let k = 0; k < n; k++) if (!see[k]) this.b[k] = 1;
   },
@@ -84,7 +84,7 @@ const roamZ = (c) => [Math.max(c.zmin, CAM.zF + 26), Math.max(Math.min(c.zmax, C
 function spot(c, k = 0.42) {
   const [z0, z1] = roamZ(c); let best = [c.x, c.z], bs = -1e9;
   for (let i = 0; i < 14; i++) {
-    const z = R.range(z0, z1), p = DIST / (DIST - z * CAM.c), x = CAM.x + R.range(-k, k) * VIEW.W / p; if (!Nav.ok(x, z)) continue; let s = R() * 30 + 40 * Math.min(1, p) * (1 - CAM.top) + (Gmap.trail(x, z) > 0.5 ? 8 : 0) - (Home.hides(x, z) ? 160 : 0), m = 90;
+    const z = R.range(z0, z1), p = CAM.f / (CAM.d - z * CAM.c), x = CAM.x + R.range(-k, k) * VIEW.W / p; if (!Nav.ok(x, z)) continue; let s = R() * 30 + 40 * Math.min(1, p) * (1 - CAM.top) + (Gmap.trail(x, z) > 0.5 ? 8 : 0) - (Home.hides(x, z) ? 160 : 0), m = 90;
     for (const o of Zoo.list) if (o !== c && !o.hid && o.land) m = Math.min(m, Math.hypot(o.x - x, o.z - z), o.v > 2 ? Math.hypot(o.tx - x, o.tz - z) : 90); s += m; if (s > bs) { bs = s; best = [x, z]; }
   }
   return best;
@@ -93,7 +93,7 @@ function spot(c, k = 0.42) {
 function gate(c, near, from) {
   const [z0, z1] = roamZ(c), m = 34 * c.size + 12; let best = null, bs = 1e9;
   for (let i = 0; i < 16; i++) {
-    let x, z; const r = R(); if (r < (CAM.e > 0.3 ? 0.55 : 1)) { z = R.range(z0, z1); x = CAM.x + R.sign() * (VIEW.half / (DIST / (DIST - z * CAM.c)) + m); } else { z = r < 0.8 ? CAM.zF - 20 : CAM.zN + 40 + 30 * c.size; if (z < Math.min(-240, c.zmin) || z > 208) continue; x = CAM.x + R.range(-0.46, 0.46) * VIEW.W * (1 - z * CAM.c / DIST); }
+    let x, z; const r = R(); if (r < (CAM.e > 0.3 ? 0.55 : 1)) { z = R.range(z0, z1); x = CAM.x + R.sign() * (VIEW.half / (CAM.f / (CAM.d - z * CAM.c)) + m); } else { z = r < 0.8 ? CAM.zF - 20 : CAM.zN + 40 + 30 * c.size; if (z < Math.min(-240, c.zmin) || z > 208) continue; x = CAM.x + R.range(-0.46, 0.46) * VIEW.W * (CAM.d - z * CAM.c) / CAM.f; }
     if (!Nav.ok(x, z)) continue; let s = R() * 160; if (near) s += Math.hypot(x - near.x, z - near.z); if (from) { const d = angd(Math.atan2(z - c.z, x - c.x), Math.atan2(from.z - c.z, from.x - c.x)); s += Math.max(0, 1.5 - Math.abs(d)) * 420; } if (s < bs) { bs = s; best = [x, z]; }
   }
   return best;
@@ -179,7 +179,7 @@ function settle(c) { if (CAM.e > 0.35) return; const b = Math.cos(c.a) >= 0 ? 0 
 /* 不穿過樹幹、石頭和池塘 */
 function solid(c, dt) {
   const m = c.rad * 0.55, x0 = c.x, z0 = c.z; if (!c.thru) for (const [x, z, r] of World.block) { const dx = c.x - x, dz = c.z - z, q = r + m; if (dx * dx + dz * dz < q * q) { const d = Math.hypot(dx, dz) || 1; c.x = x + dx / d * q; c.z = z + dz / d * q; } }
-  if (!c.thru) for (const [ax, az, bx, bz] of World.rects) { const u0 = ax - m, u1 = bx + m, w0 = az - m, w1 = bz + m; if (c.x > u0 && c.x < u1 && c.z > w0 && c.z < w1) { const d = [c.x - u0, u1 - c.x, c.z - w0, w1 - c.z], k = d.indexOf(Math.min(...d)); if (k === 0) c.x = u0; else if (k === 1) c.x = u1; else if (k === 2) c.z = w0; else c.z = w1; } }
+  if (!c.thru && Math.abs(c.x - Home.cx) < 100 && Math.abs(c.z - Home.cz) < 100) for (const [ax, az, bx, bz] of World.rects) { let [x, z] = Home.lc(c.x, c.z); const u0 = ax - m, u1 = bx + m, w0 = az - m, w1 = bz + m; if (x > u0 && x < u1 && z > w0 && z < w1) { const d = [x - u0, u1 - x, z - w0, w1 - z], k = d.indexOf(Math.min(...d)); if (k === 0) x = u0; else if (k === 1) x = u1; else if (k === 2) z = w0; else z = w1; [c.x, c.z] = Home.wc(x, z); } }
   const e = Pond.e(c.x, c.z); if (e > -0.03) { const [ox, oz] = Pond.out(c.x, c.z); c.x += ox * (e + 0.03) * 90; c.z += oz * (e + 0.03) * 90; }
   const d = Math.hypot(c.x - x0, c.z - z0), k = Math.max(0.6, 130 * dt); if (d > k) { c.x = x0 + (c.x - x0) * k / d; c.z = z0 + (c.z - z0) * k / d; }
 }
@@ -437,8 +437,8 @@ AI.squirrel = (c, dt) => {
     case 'climb': {
       // 還沒真的跑到樹下就先跑過去；一直到不了就改做別的事
       if (c.mode === 'ground') { const [fx, fz] = treeFoot(c.lim.tr, c.face); if (Math.hypot(fx - c.x, fz - c.z) > 15) { c.path = null; c.dashed = 0; if ((c.tries = (c.tries || 0) + 1) > 3) c.q = []; else c.q.unshift(toTree(c.lim)); break; } c.tries = 0; }
-      if (c.mode !== 'trunk') { const from = c.mode; c.mode = 'trunk'; c.tr = c.lim.tr; if (from === 'ground') c.up = 2; else { c.up = limUp(c.lim); c.face = c.lim.side > 0 ? 0.5 : PI - 0.5; } } const d = step[1] - c.up; if (c.wait > 0) c.wait -= dt; else { c.up += 74 * Math.sign(d) * dt; c.face = clamp(c.face + Math.sin(c.t * 1.7) * dt * 1.6, 0.25, PI - 0.25); running(74); c.fast = true; if (R() < dt * 0.8 && !c.leaving) c.wait = R.range(0.25, 0.8); if (R() < dt * 5) bit(c.x, c.h, c.z + 2, R.range(-6, 6), 0, R.range(0, 6), { life: 0.6, g: 160, c: [0.45, 0.35, 0.25], a: 0.8 }); if (Math.abs(d) < 2.5) { if (step[1] < 4) { c.mode = 'ground'; c.a = c.face; c.h = 0; } next(); } } g.mv = 1; c.po.mv = 1; c.goingUp = d > 0; break; }
-    case 'along': { if (c.mode !== 'limb') { c.mode = 'limb'; c.lq = 0.06; } const d = step[1] - c.lq; c.lq += Math.sign(d) * dt * 60 / c.lim.p.W; c.dirL = Math.sign(d) * c.lim.side || 1; running(60); c.fast = true; c.lim.p.om += Math.sin(c.t * 30) * dt * 26; if (Math.abs(d) < 0.02) { next(); if (R() < 0.4) dropLeaf(c.x + R.range(-20, 20), c.h - 6, c.z, R.int(0, 3)); } break; }
+      if (c.mode !== 'trunk') { const from = c.mode; c.mode = 'trunk'; c.tr = c.lim.tr; if (from === 'ground') c.up = 2; else { c.up = limUp(c.lim); c.face = c.lim.side > 0 ? 0.5 : PI - 0.5; } } const d = step[1] - c.up; if (c.wait > 0) c.wait -= dt; else { c.up += Math.sign(d) * Math.min(Math.abs(d), 74 * dt); c.face = clamp(c.face + Math.sin(c.t * 1.7) * dt * 1.6, 0.25, PI - 0.25); running(74); c.fast = true; if (R() < dt * 0.8 && !c.leaving) c.wait = R.range(0.25, 0.8); if (R() < dt * 5) bit(c.x, c.h, c.z + 2, R.range(-6, 6), 0, R.range(0, 6), { life: 0.6, g: 160, c: [0.45, 0.35, 0.25], a: 0.8 }); if (Math.abs(d) < 2.5) { if (step[1] < 4) { c.mode = 'ground'; c.a = c.face; c.h = 0; } next(); } } g.mv = 1; c.po.mv = 1; c.goingUp = d > 0; break; }
+    case 'along': { if (c.mode !== 'limb') { c.mode = 'limb'; c.lq = 0.06; } const d = step[1] - c.lq; c.lq += Math.sign(d) * Math.min(Math.abs(d), dt * 60 / c.lim.p.W); c.dirL = Math.sign(d) * c.lim.side || 1; running(60); c.fast = true; c.lim.p.om += Math.sin(c.t * 30) * dt * 26; if (Math.abs(d) < 0.02) { next(); if (R() < 0.4) dropLeaf(c.x + R.range(-20, 20), c.h - 6, c.z, R.int(0, 3)); } break; }
     case 'sit': idle(); if (c.mode === 'ground') rest(c, dt); c.fix.nut = step[2] ? 1 : 0; if (step[2]) { g.eat = Math.sin(c.t * 20) > 0 ? 1 : 0; if (R() < dt * 2.2) bit(c.x + Math.cos(c.a) * 6, c.h + 8, c.z + Math.sin(c.a) * 6, R.range(-6, 6), 0, R.range(-6, 6), { life: 0.5, g: 170, c: [0.75, 0.55, 0.32], a: 0.9 }); if (R() < dt * 0.9) snd('nibble', c); } gaze(c, dt); if (R() < dt * 0.9) c.tailV += R.range(7, 12) * R.sign(); if (c.sT > step[1]) { c.fix.nut = 0; next(); } break;
     case 'dig': idle(); rest(c, dt); g.look = -1; c.fix.lift = Math.abs(Math.sin(c.t * 16)) * 0.8; if (R() < dt * 16) dust(c, 1, 0.7); if (R() < dt * 4) snd('scurry', c, 'ground'); if (c.sT > step[1]) { c.fix.lift = 0; next(); } break;
     case 'take': if (Zoo.food.includes(step[1])) { eatFood(c, step[1]); next(); } else c.q = []; break;

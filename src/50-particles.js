@@ -23,18 +23,18 @@ function spot3(x, h, z, m = 12, top = false) {
 const layOf = (g) => g === G_AIR ? AIR : g === G_TOP ? GTOP : BANDS[g];
 const inView = (x, z, m = 0) => { proj(x, 0, z); return PR.p > 0 && PR.x > -m && PR.x < VIEW.W + m && PR.y > -m && PR.y < VIEW.H + 60 + m; };
 /* 畫面上隨機一點的空中位置：不會落在地面以下 */
-function airSpawn(q, sx, sy, lo = 0.55, hi = 1.75) { const C = CAM, pg = (sy - C.yc + C.dt) / (C.dt - C.y), a = Math.max(lo, pg + 0.02), p = a + Math.pow(R(), 1.3) * (Math.max(hi, a + 0.6) - a), [x, h, z] = airAt(sx, sy, p); q.x = x; q.h = h; q.z = z; }
+function airSpawn(q, sx, sy, lo = 0.55, hi = 1.75) { const C = CAM, pg = (sy - C.yc + C.dt) / Math.max(12, C.gd), a = Math.max(lo, pg + 0.02), p = a + Math.pow(R(), 1.3) * (Math.max(hi, a + 0.6) - a), [x, h, z] = airAt(sx, sy, p); q.x = x; q.h = h; q.z = z; }
 /* 從天而降的東西：先選落點，再推回畫面上緣（或鏡頭前）的高度 */
 function fallStart(d, drift, k = 1, near = 0.24) {
-  const C = CAM, den = C.dt - C.y, lo = Math.max(0.24, (-8 - C.yc + C.dt) / den), hi = (VIEW.H + lerp(62, 120, C.e) - C.yc + C.dt) / den, pg = lo + (hi - lo) * Math.pow(R(), lerp(1.35, 1.12, C.e)), z = (DIST - DIST / pg) / C.c, Y0 = -24 - C.yc;
-  const h = Math.min((Y0 * (DIST - z * C.c) - (z * C.s - C.y) * DIST) / (Y0 * C.s - C.c * DIST), (DIST * (1 - near) - z * C.c) / C.s) * k; d.pg = pg; d.z = z; d.h = Math.max(2, h); d.x = C.x + (R() - 0.5) * (VIEW.W + 100) / pg - drift * d.h;
+  const C = CAM, den = Math.max(12, C.gd), lo = Math.max(0.24, (-8 - C.yc + C.dt) / den), hi = (VIEW.H + lerp(62, 120, C.e) - C.yc + C.dt) / den, pg = lo + (hi - lo) * Math.pow(R(), lerp(1.35, 1.12, C.e)), z = (C.d - C.f / pg) / C.c, Y0 = -24 - C.yc;
+  const h = Math.min((Y0 * (C.d - z * C.c) - (z * C.s - C.y) * C.f) / (Y0 * C.s - C.c * C.f), (C.d - DIST * near - z * C.c) / Math.max(1e-3, C.s)) * k; d.pg = pg; d.z = z; d.h = Math.max(2, h); d.x = C.x + (R() - 0.5) * (VIEW.W + 100) / pg - drift * d.h;
 }
 
 /* 雨勢的疏密：一片片雨幕隨風掃過地面。地面與水面的著色器用同一條公式，雨絲密的地方水花也密 */
 const Sheet = { p: [0, 0, 0], tick() { const a = Wind.adv; this.p[0] = (a * 0.019) % TAU; this.p[1] = (a * 0.031) % TAU; this.p[2] = (a * 0.0176) % TAU; }, at(x, z) { const p = this.p; return sstep(-1.1, 1.2, Math.sin(x * 0.019 + z * 0.008 - p[0] + 1.1 * Math.sin(z * 0.017)) + 0.6 * Math.sin(x * 0.031 - z * 0.027 - p[1]) + 0.5 * Math.sin(x * 0.011 + z * 0.037 - p[2])); } };
 /* 雨會先打到什麼：樹冠與大石頭的頂面高度圖 */
 const Roof = {
-  q: 8, x0: -1150, z0: -640, W: 288, D: 112, h: null,
+  q: 8, x0: -1150, z0: -640, W: 350, D: 112, h: null,
   init() {
     this.h = new Float32Array(this.W * this.D); const put = (x, z, r, h, dome) => { const q = this.q; for (let j = Math.max(0, Math.floor((z - r - this.z0) / q)); j <= Math.min(this.D - 1, (z + r - this.z0) / q); j++) for (let i = Math.max(0, Math.floor((x - r - this.x0) / q)); i <= Math.min(this.W - 1, (x + r - this.x0) / q); i++) { const d = Math.hypot(this.x0 + (i + 0.5) * q - x, this.z0 + (j + 0.5) * q - z) / r; if (d < 1) { const k = j * this.W + i; this.h[k] = Math.max(this.h[k], h + dome * (1 - d * d)); } } };
     for (const c of World.clusters) if (!c.tl) put(c.x, c.z, c.W * 0.44 / c.p0, hOf(c.z, c.up), c.W * 0.12 / c.p0);
@@ -65,7 +65,7 @@ function initParticles() {
   for (let i = 0; i < 640; i++) { const d = { x: 0, h: 0, z: 0, v: R.range(0.65, 1.3), pg: 1, ph: R() * 99, s: R(), i }; fallStart(d, 0, R()); Px.snow.push(d); }
   Px.contacts = []; for (const b of BANDS) if (b.i >= 2 && b.i <= 10) for (const p of b.plants) if (['trunk', 'static', 'bush', 'log', 'stump', 'pine'].includes(p.kind) && (p.kind === 'bush' || !p.up)) Px.contacts.push({ p, r: (p.kind === 'pine' ? p.W * 0.3 : p.W * 0.56) / p.p0, a: p.kind === 'bush' ? 0.75 : 0.95 });
 }
-const flyHome = (f) => { const zf = Math.max(-760, CAM.zF), z = lerp(CAM.zN, zf, Math.pow(R(), 1.5)); f.z = clamp(z, -760, 260); f.x = CAM.x + (R() - 0.5) * (VIEW.W + 60) * Math.max(0.2, 1 - f.z * CAM.c / DIST); f.h = R.range(6, 58); f.out = 0; };
+const flyHome = (f) => { const zf = Math.max(-760, CAM.zF), z = lerp(CAM.zN, zf, Math.pow(R(), 1.5)); f.z = clamp(z, -760, 260); f.x = CAM.x + (R() - 0.5) * (VIEW.W + 60) * Math.max(0.2, (CAM.d - f.z * CAM.c) / CAM.f); f.h = R.range(6, 58); f.out = 0; };
 /* 隨機挑一叢看得到的樹冠 */
 function pickCluster() { for (let i = 0; i < 24; i++) { const c = R.pick(World.clusters); if (c.b.vis && c.sy > -30 && c.sx > -20 && c.sx < VIEW.W + 20 && c.gr > 0.5) return c; } return null; }
 
@@ -79,11 +79,11 @@ function updateParticles(dt) {
   if (E.firefly > 0.01) for (const f of Px.flies) {
     const w = Wind.local(f.x, f.z), a = n1(t * 0.23 + f.ph, 3) * 7; f.vx = approach(f.vx, Math.cos(a) * 12 + w * 22, 1.6, dt); f.vz = approach(f.vz, Math.sin(a) * 13 + w * 5, 1.6, dt); f.vh = approach(f.vh, n1(t * 0.4 + f.ph, 6) * 9 + (26 - f.h) * 0.12, 1.6, dt);
     proj(f.x, f.h, f.z); if (Mouse.on && PR.p > 0) { const dx = Mouse.sx - PR.x, dy = Mouse.sy - PR.y, d = Math.hypot(dx, dy); if (d < 80 && d > 9) { const k = 34 * dt / d; f.vx += dx * k; f.vh -= dy * k * C.c; f.vz += dy * k * C.s; } }
-    f.x += f.vx * dt; f.z += f.vz * dt; f.h = Math.max(3, f.h + f.vh * dt); const syn = sstep(0.45, 0.8, n1(t * 0.05, 9)), ph = lerp(f.ph, 0, syn); f.b = Math.pow(Math.max(0, Math.sin(t * 1.15 + ph)), 1.6) * (f.i / 64 < E.firefly ? 1 : 0);
+    f.x += f.vx * dt; f.z += f.vz * dt; f.h = Math.max(3, f.h + f.vh * dt); const syn = sstep(0.45, 0.8, n1(t * 0.05, 9)), ph = lerp(f.ph, 0, syn); f.b = Math.pow(Math.max(0, Math.sin(t * 1.15 + ph)), 1.6) * (f.i / 64 < E.firefly * Shore.wood ? 1 : 0);
     if (PR.p <= 0 || PR.x < -40 || PR.x > W + 40 || PR.y < -40 || PR.y > H + 40) { f.out += dt; if (f.b < 0.03 && f.out > 0.3) flyHome(f); } else f.out = 0;
   }
   // 落葉：從真正的樹冠掉下來，陣風越強掉得越多；落地後可能再被吹起，落在水面會漂
-  Px.spawnLeaf += dt * E.leaf * K * (0.7 + 9 * Math.max(0, Math.abs(wn) - 0.18)) * (1 + 0.9 * C.top);
+  Px.spawnLeaf += dt * E.leaf * K * Shore.wood * (0.7 + 9 * Math.max(0, Math.abs(wn) - 0.18)) * (1 + 0.9 * C.top);
   while (Px.spawnLeaf > 1) { Px.spawnLeaf--;
     if (Math.abs(wn) > 0.55 - 0.2 * C.top && R() < 0.55 + 0.2 * C.top) { const q = { x: 0, h: 0, z: 0 }; airSpawn(q, wn > 0 ? -12 : W + 12, R.range(-10, H * 0.8), 0.7, 1.7); dropLeaf(q.x, q.h, q.z, R.int(0, 3), wn * 60); }
     else { const q = pickCluster(); if (q) dropLeaf(q.x + (q.dx + R.range(-0.4, 0.4) * q.W) / q.p0, hOf(q.z, Math.max(20, q.up - R.range(-0.2, 0.4) * q.ref.h)), q.z + R.range(-14, 14), q.puff > 0.1 ? R.int(0, 1) : R.pick([0, 1, 1, 2, 3])); } }
@@ -100,7 +100,7 @@ function updateParticles(dt) {
   }
   // 蒲公英：有風或被碰到就飛散
   for (const p of World.flowers) if (p.kind === 'dandelion' && p.sy > 0 && p.gr > 0.5) { const w = Math.abs(Wind.local(p.x, p.z)); if (R() < dt * (Math.max(0, w - 0.42) * 0.9 * E.seed + (p.puff > 0.25 ? 3 : 0))) spawnSeed(p.x + p.th / p.p0, p.H * 0.85 / p.p0, p.z, wn * 30 + p.th * 3, R.range(8, 22)); }
-  if (R() < dt * E.seed * 1.4 * K) { const q = { x: 0, h: 0, z: 0 }; airSpawn(q, wn >= 0 ? -6 : W + 6, R.range(H * 0.15, H * 0.85), 0.65, 1.5); spawnSeed(q.x, q.h, q.z, wn * 40, 0); }
+  if (R() < dt * E.seed * 1.4 * K * Shore.wood) { const q = { x: 0, h: 0, z: 0 }; airSpawn(q, wn >= 0 ? -6 : W + 6, R.range(H * 0.15, H * 0.85), 0.65, 1.5); spawnSeed(q.x, q.h, q.z, wn * 40, 0); }
   for (let i = Px.seeds.length - 1; i >= 0; i--) { const s = Px.seeds[i], w = Wind.local(s.x, s.z); s.t += dt; s.vx = approach(s.vx, w * 62 + n1(t * 0.8 + s.ph, 3) * 8, 1.4, dt); s.vz = approach(s.vz, w * 10 + n1(t * 0.7 + s.ph, 4) * 11, 1.2, dt); s.vh = approach(s.vh, -2.5 + n1(t * 0.6 + s.ph, 5) * 12 + Math.abs(w) * 5, 1.2, dt); s.x += s.vx * dt; s.z += s.vz * dt; s.h = Math.max(1, s.h + s.vh * dt); s.b = bandOf(s.z); proj(s.x, s.h, s.z); if (s.t > s.life || PR.p <= 0 || PR.x < -44 || PR.x > W + 44) Px.seeds.splice(i, 1); }
   // 雨
   Sheet.tick(); if (E.rain > 0.01) { const N = rainCount(), ice = Weather.acc.ice, C = CAM, top = C.top;
@@ -119,7 +119,7 @@ function updateParticles(dt) {
       const lx = d.x + d.vx / V * d.h - C.x; if (Math.abs(lx) > d.lim) { proj(d.x, d.h, d.z); if (PR.p <= 0 || PR.x < -40 || PR.x > W + 40) d.x -= Math.sign(lx) * d.lim * 2; } // 只有在畫面外才換位置
     } }
   // 雪
-  if (E.snow > 0.01) { const N = Math.min(Px.snow.length, Px.snow.length * E.snow * K);
+  if (E.snow > 0.01) { const N = Math.min(Px.snow.length, Px.snow.length * E.snow * K * Shore.wood);
     for (let i = 0; i < N; i++) {
       const d = Px.snow[i], w = Wind.local(d.x, d.z), q = 0.6 + 0.4 / Math.max(0.4, d.pg); d.x += (w * 78 + Math.sin(t * 0.9 * d.v + d.ph) * 10) * dt * q; d.z += (w * 14 + Math.cos(t * 0.8 * d.v + d.ph * 1.7) * 9) * dt; d.h -= 27 * d.v * q * dt * (1 + 0.25 * Math.sin(t * 1.3 + d.ph));
       proj(d.x, d.h, d.z); if (d.h < 0) fallStart(d, w * 78 / 27 / d.v); else if (PR.p <= 0 || PR.p > 4.6 || PR.y > H + 40 || PR.y < -90) fallStart(d, 0, R()); else if (PR.x < -30) d.x += (W + 58) / PR.p; else if (PR.x > W + 30) d.x -= (W + 58) / PR.p;
@@ -144,7 +144,7 @@ function updateParticles(dt) {
   if (E.storm > 0.6) { Px.nextBolt -= dt; if (Px.nextBolt < 0) { Px.nextBolt = R.range(5, 14); strike(); } }
   if (Px.bolt) { Px.bolt.t += dt; if (Px.bolt.t > 0.12 && !Px.bolt.re) { Px.bolt.re = true; FX.flash = Math.max(FX.flash, Px.bolt.pw * 0.75 * FX.flashK); } if (Px.bolt.t > 0.42) Px.bolt = null; }
   // 流星
-  if (E.stars > 0.6 && !Px.meteor && R() < dt / 14) Px.meteor = { x: R.range(-0.3, 0.45) * W, y: R.range(8, 60), t: 0, d: R.sign() }; if (Px.meteor && (Px.meteor.t += dt) > 0.9) Px.meteor = null;
+  if (E.stars > 0.6 && !Px.meteor && R() < dt * (1 / 14 + E.meteor * 0.8)) Px.meteor = { x: R.range(-0.3, 0.45) * W, y: R.range(8, 60), t: 0, d: R.sign() }; if (Px.meteor && (Px.meteor.t += dt) > 0.9) Px.meteor = null;
 }
 /* 在畫面上找一處樹木較少的天空，閃電才不會整條被樹幹擋住 */
 function openSky() {
@@ -152,7 +152,7 @@ function openSky() {
 }
 function strike(pw = R.range(0.55, 1)) {
   const segs = [], go = (x0, y0, x1, y1, d, a) => { if (d === 0) { segs.push([x0, y0, x1, y1, a]); return; } const k = Math.hypot(x1 - x0, y1 - y0) * 0.17, mx = (x0 + x1) / 2 + R.range(-k, k), my = (y0 + y1) / 2 + R.range(-k, k) * 0.4; go(x0, y0, mx, my, d - 1, a); go(mx, my, x1, y1, d - 1, a); if (d > 1 && R() < 0.42) go(mx, my, mx + R.range(-46, 46), my + R.range(18, 52), d - 2 > 0 ? d - 2 : 1, a * 0.55); };
-  const x = openSky(); go(x, -50, x + R.range(-50, 50), 172, 4, 1); Px.bolt = { segs, t: 0, pw }; FX.flash = pw * FX.flashK; const delay = R.range(0.25, 2.6); if (window.Sound) Sound.thunder(delay, pw, clamp(x / VIEW.W * 1.6, -1, 1)); if (window.scareAll) setTimeout(() => scareAll(pw), delay * 1000);
+  const x = openSky(); go(x, -50, x + R.range(-50, 50), 172, 4, 1); Px.bolt = { segs, t: 0, pw }; FX.flash = pw * FX.flashK; const delay = R.range(0.25, 2.6); const pan = clamp(x / VIEW.W * 1.6, -1, 1); Ocean.Weather.strike(pw, x); (Shore.sea ? Ocean.Sound : Sound).thunder(delay, pw, pan); if (window.scareAll) setTimeout(() => scareAll(pw), delay * 1000);
 }
 
 /* 葉子與飛絮用真正的小圖，會受光影影響 */
@@ -166,15 +166,15 @@ function buildLeafSprites(b) {
   }
   for (const s of Px.seeds) if (s.b === b) { proj(s.x, s.h, s.z); if (PR.p <= 0 || PR.y < -10 || PR.y > VIEW.H + 10) continue; const k = clamp(PR.p, 1, 2), X = PR.x + b.fx + PAD, Y = PR.y + b.fy + PAD; pushInst(I, Math.floor(X), Math.floor(Y), 0.9, F_NOSNOW, A.seed[Math.sin(s.ph + s.t * 1.6) > 0 ? 0 : 1], 0, 0, 0, 0, 0.6, 0, X, Y, 0, clamp(s.t * 2) * clamp((s.life - s.t) / 1.5), k, 0, k); }
 }
-const rainCount = () => Math.min(Px.rain.length, Px.rain.length * Weather.env.rain * FX.particles * lerp(0.47, 1, CAM.top)); // 俯視時要填滿鏡頭到地面的整個空間
+const rainCount = () => Math.min(Px.rain.length, Px.rain.length * Weather.env.rain * Shore.wood * FX.particles * lerp(0.47, 1, CAM.top)); // 俯視時要填滿鏡頭到地面的整個空間
 function buildParticles() {
   const E = Weather.env, K = FX.particles, t = World.time, w = Px.wcol, S = E.sunTint, night = E.moon > 0.5, C = CAM, W = VIEW.W, H = VIEW.H; let g;
   if (BANDS[0].vis) {
-    if (Px.bolt && (Px.bolt.t < 0.09 || (Px.bolt.t > 0.12 && Px.bolt.t < 0.3))) for (const [a, b, c, d, k] of Px.bolt.segs) { const mx = (a + c) / 2 + VIEW.half + PAD, my = (b + d) / 2 + VIEW.yo + PAD + C.dy; pp(0, mx, my, 1, 2, c - a, d - b, 0.4, 1, 1, 1, k); pp(0, mx, my, 13, 1, 0, 0, 1, 0.55, 0.65, 1, k * 0.5); }
+    if (Px.bolt && (Px.bolt.t < 0.09 || (Px.bolt.t > 0.12 && Px.bolt.t < 0.3))) for (const [a, b, c, d, k] of Px.bolt.segs) { const mx = (a + c) / 2 + VIEW.half + PAD, my = (b + d) / 2 + VIEW.yo + PAD + C.dy; pp(0, mx, my, 1, 2, c - a, d - b, 0.4, 1, 1, 1, k * Shore.k); pp(0, mx, my, 13, 1, 0, 0, 1, 0.55, 0.65, 1, k * 0.5 * Shore.k); }
     if (Px.meteor) { const m = Px.meteor, k = m.t / 0.9; pp(0, m.x + m.d * k * 90 + VIEW.half + PAD, m.y + k * 34 + VIEW.yo + PAD + C.dy, 1, 2, m.d * 20, 7.5, 1, 0.9, 0.96, 1, Math.sin(k * PI)); }
   }
-  if (E.pollen > 0.01) { const c = night ? [0.6, 0.75, 1] : [Math.min(1.25, S[0]), Math.min(1.1, S[1]), S[2] * 0.85], n = Px.motes.length * E.pollen * K; for (const m of Px.motes) { if (m.i >= n || (g = spot3(m.x, m.h, m.z)) < 0) continue; const tw = 0.3 + 0.7 * Math.pow(0.5 + 0.5 * n1(t * 0.7 + m.ph, 7), 2), v = vnoise((m.x + m.h * 0.3) * 0.02 + 5, m.z * 0.02, 3), a = tw * (0.25 + 0.9 * sstep(0.42, 0.7, v)), s = Q.p > 1.4 ? 1 : 0.5; pp(g, Q.x, Q.y, s, 0, 0, 0, 0.8, ...c, a * 0.85); pp(g, Q.x, Q.y, 3.2 + s * 1.6, 1, 0, 0, 1, ...c, a * 0.2); } }
-  if (E.bokeh > 0.01) for (const b of Px.bokeh) if (b.i < 18 * E.bokeh * K) { const a = 0.035 + 0.075 * Math.pow(0.5 + 0.5 * n1(t * 0.3 + b.ph, 8), 2); pp(G_AIR, b.x + PAD, b.y + PAD, b.r, 4, 0, 0, 1, S[0], S[1] * 0.96, S[2] * 0.8, a); }
+  if (E.pollen > 0.01) { const c = night ? [0.6, 0.75, 1] : [Math.min(1.25, S[0]), Math.min(1.1, S[1]), S[2] * 0.85], n = Px.motes.length * E.pollen * K * Shore.wood; for (const m of Px.motes) { if (m.i >= n || (g = spot3(m.x, m.h, m.z)) < 0) continue; const tw = 0.3 + 0.7 * Math.pow(0.5 + 0.5 * n1(t * 0.7 + m.ph, 7), 2), v = vnoise((m.x + m.h * 0.3) * 0.02 + 5, m.z * 0.02, 3), a = tw * (0.25 + 0.9 * sstep(0.42, 0.7, v)), s = Q.p > 1.4 ? 1 : 0.5; pp(g, Q.x, Q.y, s, 0, 0, 0, 0.8, ...c, a * 0.85); pp(g, Q.x, Q.y, 3.2 + s * 1.6, 1, 0, 0, 1, ...c, a * 0.2); } }
+  if (E.bokeh > 0.01) for (const b of Px.bokeh) if (b.i < 18 * E.bokeh * K * Shore.wood) { const a = 0.035 + 0.075 * Math.pow(0.5 + 0.5 * n1(t * 0.3 + b.ph, 8), 2); pp(G_AIR, b.x + PAD, b.y + PAD, b.r, 4, 0, 0, 1, S[0], S[1] * 0.96, S[2] * 0.8, a); }
   if (E.firefly > 0.01) for (const f of Px.flies) if (f.b > 0.02) {
     if ((g = spot3(f.x, f.h, f.z, 30)) < 0) continue; const X = Q.x, Y = Q.y, p = Q.p, z = p > 1.5 ? 1.8 : 1; pp(g, X, Y, 5.5 * z, 1, 0, 0, 1, 0.75, 1, 0.3, f.b * 0.55); pp(g, X, Y, 0.5 * z, 0, 0, 0, 0.6, 1, 1, 0.65, f.b); if (p > 1.5) pp(g, X, Y, 5, 4, 0, 0, 1, 0.8, 1, 0.35, f.b * 0.35);
     if (p > 0.5) { proj(f.x, f.h * (1 - C.top), f.z); pp(G_LIGHT, PR.x + PAD, PR.y + PAD, 30 * clamp(p, 0.6, 1.6), 1, 0, 0, 1, 0.42, 0.54, 0.14, f.b * (0.5 - 0.24 * C.top)); }
@@ -188,12 +188,12 @@ function buildParticles() {
     proj(d.x + d.vx * T, d.h - d.V * T, d.z + d.vz * T); if (PR.p <= 0) continue; const dx = PR.x + b.fx + PAD - x, dy = PR.y + b.fy + PAD - y, a0 = p > 2 ? 0.34 : 0.2 + 0.24 * Math.min(1, p), a = lerp(a0, lerp(0.66, 0.34, sstep(1.02, 1.4, p)), top) * 0.62 / (0.62 + soft * 0.36) * few;
     pp(g, x + dx / 2, y + dy / 2, soft > 0.5 ? 0.7 + soft : 1, soft > 0.5 ? 6 : 2, dx, dy, 0.35, r0, g0, b0, a);
   } }
-  if (E.snow > 0.01) { const N = Math.min(Px.snow.length, Px.snow.length * E.snow * K), c = night ? [0.72, 0.9, 1] : [1, 1, 1]; for (let i = 0; i < N; i++) { const d = Px.snow[i]; if ((g = spot3(d.x, d.h, d.z)) < 0) continue; const p = Q.p, s = p > 2.3 ? 2.2 + d.s * 1.6 : p > 1.6 ? 1.5 + d.s : p > 1.05 ? (d.s < 0.33 ? 0.5 : 1) : p > 0.7 ? (d.s < 0.67 ? 0.5 : 1) : 0.5; pp(g, Q.x, Q.y, s, p > 1.6 ? 4 : 0, 0, 0, 0, ...c, (p < 0.7 ? 0.6 : p > 1.6 ? 0.75 : 0.92) * clamp(d.h / 5)); } }
+  if (E.snow > 0.01) { const N = Math.min(Px.snow.length, Px.snow.length * E.snow * K * Shore.wood), c = night ? [0.72, 0.9, 1] : [1, 1, 1]; for (let i = 0; i < N; i++) { const d = Px.snow[i]; if ((g = spot3(d.x, d.h, d.z)) < 0) continue; const p = Q.p, s = p > 2.3 ? 2.2 + d.s * 1.6 : p > 1.6 ? 1.5 + d.s : p > 1.05 ? (d.s < 0.33 ? 0.5 : 1) : p > 0.7 ? (d.s < 0.67 ? 0.5 : 1) : 0.5; pp(g, Q.x, Q.y, s, p > 1.6 ? 4 : 0, 0, 0, 0, ...c, (p < 0.7 ? 0.6 : p > 1.6 ? 0.75 : 0.92) * clamp(d.h / 5)); } }
   for (const b of Px.bits) { if ((g = spot3(b.x, b.h, b.z, 20, b.top)) < 0) continue; const k = 1 - b.t / b.life; if (b.type === 1) pp(g, Q.x, Q.y, b.s * clamp(Q.p, 0.5, 1.6), 1, 0, 0, b.add, ...b.c, b.a * Math.sin(PI * clamp(b.t / b.life))); else if (b.type === 6) { const x = Q.x, y = Q.y; proj(b.x, b.h + 3 - b.vh * 0.012, b.z); const o = layOf(g); pp(g, x, y, 1, 2, x - PR.x - o.fx - PAD, Math.max(1.2, y - PR.y - o.fy - PAD), 0.3, ...b.c, b.a); } else if (b.top && Over.n) pp(g, Q.x, Q.y, 1.9, 1, 0, 0, 0.4, ...b.c, b.a * 0.8 * Math.min(1, k * 2)); else pp(g, Q.x, Q.y, b.s, b.type, 0, 0, b.add, ...b.c, b.a * Math.min(1, k * 2)); }
   for (const r of Px.rings) { if ((g = spot3(r.x, r.h, r.z)) < 0) continue; const k = r.t / r.life; pp(g, Q.x, Q.y, Math.max(1, r.r * (0.3 + 0.7 * k) * Q.p), 3, C.sr, 0, 0.3, ...w, r.a * (1 - k)); }
   for (const q of Px.glints) { const p = q.q; if (p.sy < 0) continue; const k = Math.sin(PI * q.t / q.life), b = p.b, X = Math.floor(p.sx + p.th * q.u + b.fx + PAD), Y = Math.floor(p.sy - p.H * q.u * p.sk * C.up + b.fy + PAD), c = [Math.min(1.2, S[0] + 0.2), Math.min(1.2, S[1] + 0.25), Math.min(1.2, S[2] + 0.35)]; pp(b.i, X, Y, 0.5, 0, 0, 0, 0.4, ...c, k); if (q.b && k > 0.45) for (const [a, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { pp(b.i, X + a, Y + d, 0.5, 0, 0, 0, 0.8, ...c, k * 0.55); if (k > 0.85) pp(b.i, X + a * 2, Y + d * 2, 0.5, 0, 0, 0, 1, ...c, 0.3); } }
   // 接觸陰影與腳印
-  for (const c of Px.contacts) { const p = c.p; if (!p.b.vis || p.gr <= 0) continue; proj(p.x, 0, p.z); if (PR.p <= 0 || PR.x < -90 || PR.x > W + 90 || PR.y < -40 || PR.y > H + 40) continue; pp(G_CONTACT, PR.x + PAD, PR.y + PAD + 1, c.r * PR.p, 5, C.sq, 0, 0, 0, 1, 0, c.a * p.gr); }
+  for (const c of Px.contacts) { const p = c.p; if (!p.b.vis || p.gr <= 0 || p.far < 0.6) continue; proj(p.x, 0, p.z); if (PR.p <= 0 || PR.x < -90 || PR.x > W + 90 || PR.y < -40 || PR.y > H + 40) continue; pp(G_CONTACT, PR.x + PAD, PR.y + PAD + 1, c.r * PR.p, 5, C.sq, 0, 0, 0, 1, 0, c.a * p.gr); }
   for (const q of Px.prints) { proj(q.x, 0, q.z); if (PR.p > 0.5 && PR.x > -5 && PR.x < W + 5 && PR.y > -5 && PR.y < H + 5) pp(G_CONTACT, Math.floor(PR.x) + PAD + 0.5, Math.floor(PR.y) + PAD + 0.5, q.r * Math.max(1, PR.p), 5, Math.max(0.6, C.s), 0, 0, 0, 1, 0, clamp((q.life - q.t) / 5) * q.a); }
   // 發光的菇
   if (E.glowMat > 0.01) for (const p of World.glows) if (p.sy > -900 && p.gr > 0) { const k = E.glowMat * (0.75 + 0.25 * Math.sin(t * 1.3 + p.ph)) + p.puff * 0.5; pp(G_LIGHT, p.sx + PAD, p.sy + PAD - 5, 30 * p.sk, 1, 0, 0, 1, 0.05, 0.36, 0.44, k * p.gr * (0.5 - 0.16 * C.top)); }

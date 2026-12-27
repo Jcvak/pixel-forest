@@ -43,48 +43,55 @@ class MeshB {
   build() { const data = new Float32Array(this.v), vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); let o = 0; [3, 2, 4, 3, 3, 4].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 76, o * 4); o += n; }); gl.bindVertexArray(null); this.v = null; return { vao, n: data.length / 19 }; }
 }
 
+/* 小屋在自己的座標裡是正的（門朝 +z），整棟逆時針轉 45 度放進森林：門口斜斜朝著右前方的池塘。
+   x0、zr 這些尺寸都是小屋自己的座標，和森林之間用 wc、lc 換算 */
 const Home = {
   x0: -350, x1: -234, z0: -60, z1: -14, wall: 63, peak: 106, zr: -37, eave: 6.5, // 牆的外緣、牆高、屋脊
   dx: -312, deck: [-336, -288, 1.5], // 門的中線、門前平台
+  px: -292, pz: -37, cx: -292, cz: -46, C: Math.cos(PI / 4), S: Math.sin(PI / 4), // 轉動的中心、它在森林裡的位置、轉角
+  wc(x, z) { const a = x - this.px, b = z - this.pz; return [this.cx + a * this.C + b * this.S, this.cz - a * this.S + b * this.C]; },
+  lc(x, z) { const a = x - this.cx, b = z - this.cz; return [this.px + a * this.C - b * this.S, this.pz + a * this.S + b * this.C]; },
+  get out() { const [x, z] = this.wc(this.dx, 6); return { x, z }; }, // 門口
   mesh: null, door: 0, doorTo: 0, lampI: 0.6, gloom: 0.3, vane: 0, vaneV: 0, swing: 0, swingV: 0,
-  roofAt(x, z) { const g = (this.peak - this.wall) / (this.z1 - this.zr); if (x > this.x0 - 7 && x < this.x1 + 7 && z > this.z0 - this.eave && z < this.z1 + this.eave) return this.peak - Math.abs(z - this.zr) * g; if (Math.abs(x - this.dx) < 27 && z >= this.z1 && z < 3) return 74 - Math.abs(x - this.dx) * 0.82; return 0; },
+  roofAt(X, Z) { const [x, z] = this.lc(X, Z); return this.roofL(x, z); },
+  roofL(x, z) { const g = (this.peak - this.wall) / (this.z1 - this.zr); if (x > this.x0 - 7 && x < this.x1 + 7 && z > this.z0 - this.eave && z < this.z1 + this.eave) return this.peak - Math.abs(z - this.zr) * g; if (Math.abs(x - this.dx) < 27 && z >= this.z1 && z < 3) return 74 - Math.abs(x - this.dx) * 0.82; return 0; },
   /* 從現在的角度看，站在 (x, z) 會不會整個藏在屋子後面 */
-  hides(x, z) { return z < this.z0 + 4 && x > this.x0 - 10 && x < this.x1 + 10 && (z - this.zr) * CAM.s > -(this.peak - 22) * CAM.up; },
+  hides(x, z) { const d = Math.abs(x - this.cx); return d < 60 && z < this.cz - 56 + d && (z - this.cz) * CAM.s > -(this.peak - 22) * CAM.up; },
   /* 畫面上的一點打到小屋的哪裡：順著視線由近往遠走，第一個落在屋子裡的點就是看得到的那一面。
      不能照高度一層一層找：平視時眼睛和屋頂差不多高，視線幾乎是平的，差一層就會跨過整個屋頂 */
   hit(sx, sy) {
-    const { x0, x1, z0, z1 } = this, a = DIST - 3 * CAM.c - 139 * CAM.s, b = DIST - (z0 - this.eave) * CAM.c, n = Math.ceil((b - a) / 1.6), xa = airAt(sx, sy, DIST / a)[0], xb = airAt(sx, sy, DIST / b)[0]; if (Math.max(xa, xb) < x0 - 8 || Math.min(xa, xb) > x1 + 8) return null;
+    const { x0, x1, z0, z1, cx, cz } = this, a = CAM.d - (cz + 66) * CAM.c - 139 * CAM.s, b = CAM.d - (cz - 66) * CAM.c, n = Math.ceil((b - a) / 1.6), xa = airAt(sx, sy, CAM.f / a)[0], xb = airAt(sx, sy, CAM.f / b)[0]; if (Math.max(xa, xb) < cx - 68 || Math.min(xa, xb) > cx + 68) return null;
     for (let i = 0; i <= n; i++) {
-      const [x, h, z] = airAt(sx, sy, DIST / lerp(a, b, i / n)); if (h < 0) return null;
-      if (h <= this.roofAt(x, z) && h > (z > z1 - 1 ? 50 : this.wall - 4) || (h > 74 && h < 139 && x > -264 && x < -244 && z > -56 && z < -38)) return { x, h, z, part: 'roof' };
-      if (x > x0 - 2 && x < x1 + 2 && z > z0 && z < z1 + 1.5 && h < this.wall) return { x, h, z: z1, part: Math.abs(x - this.dx) < 15 && h < 60 ? 'door' : 'wall' };
+      const [X, h, Z] = airAt(sx, sy, CAM.f / lerp(a, b, i / n)); if (h < 0) return null; const [x, z] = this.lc(X, Z);
+      if (h <= this.roofL(x, z) && h > (z > z1 - 1 ? 50 : this.wall - 4) || (h > 74 && h < 139 && x > -264 && x < -244 && z > -56 && z < -38)) return { x: X, h, z: Z, part: 'roof' };
+      if (x > x0 - 2 && x < x1 + 2 && z > z0 && z < z1 + 1.5 && h < this.wall) return { x: X, h, z: Z, part: z > z1 - 3 && Math.abs(x - this.dx) < 15 && h < 60 ? 'door' : 'wall' };
     } return null;
   },
-  get dark() { return ['night', 'aurora', 'storm', 'fog'].includes(Weather.key); },
+  get dark() { return ['night', 'aurora', 'tears', 'meteor', 'storm', 'fog'].includes(Weather.key); },
 };
-const LAMPS = { sunny: 0.42, dawn: 0.9, sunset: 0.95, overcast: 0.8, windy: 0.55, rain: 0.95, storm: 1, rainbow: 0.55, fog: 0.95, snow: 0.95, night: 1, aurora: 1 };
+const LAMPS = { sunny: 0.42, dawn: 0.9, sunset: 0.95, overcast: 0.8, windy: 0.55, rain: 0.95, storm: 1, rainbow: 0.55, fog: 0.95, snow: 0.95, night: 1, aurora: 1, tears: 1, meteor: 1 };
 
 /* 在原本的森林裡清出空地：小屋的地基、門前的小路，池塘左岸另外接一條路，動物照樣能繞過去 */
 function layoutHome() {
   const H = Home, r = RNG(4242), old = Trail.pts.slice(); Trail.pts.length = 0;
-  Trail.add([[-1250, 118], [-980, 150], [-700, 112], [-470, 138], [-290, 118], [-120, 128], [30, 120], [180, 110], [330, 128], [520, 92], [720, 118], [980, 142], [1250, 110]], 8.5);
-  Trail.add([[-290, 118], [-298, 88], [-310, 58], [-313, 26], [-312, -4]], 6.8); Trail.add([[-352, 34], [-330, 32], [-300, 24], [-262, 14], [-232, 2]], 4.2); // 門口被踩得光禿禿的一塊
+  Trail.add([[-1250, 118], [-980, 150], [-700, 112], [-470, 138], [-290, 118], [-120, 128], [30, 120], [180, 110], [330, 128], [520, 92], [720, 118], [980, 142], [1250, 110], [1400, 128], [1540, 92]], 8.5);
+  Trail.add([[-280, -8], [-262, 14], [-238, 42], [-204, 66], [-158, 72], [-106, 62]], 6.8); Trail.add([[-204, 66], [-192, 94], [-166, 124]], 6); Trail.add([[-290, 14], [-276, 2], [-264, -8]], 9); // 門口斜斜通往池塘的小路，和門前被踩得光禿禿的一塊
   Trail.add([[-120, 128], [-108, 88], [-102, 46], [-116, -8], [-128, -64], [-136, -112], [-120, -134], [-10, -142], [110, -160], [230, -134], [318, -72], [372, 8], [402, 70], [430, 112]], 6);
   Trail.add([[-120, -134], [-232, -122], [-300, -190], [-370, -330], [-400, -560], [-380, -700]], 6); Trail.add([[318, -72], [420, -190], [470, -340], [430, -560], [440, -700]], 6); Trail.add([[180, 110], [210, 76], [220, 40]], 5.5); Gmap.init();
   // 清掉地基與小路上的草木（花床裡靠牆的毛地黃留著）
-  const soft = ['', 'flower', 'dandelion', 'mush', 'bush', 'static'], inFoot = (x, z, m = 0) => x > H.x0 - 9 - m && x < H.x1 + 9 + m && z > H.z0 - 12 - m && z < H.z1 + 17 + m, gone = new Set(), cut = (p) => { gone.add(p); return false; };
-  for (const b of BANDS) if (b.i > 2) b.plants = b.plants.filter((p) => { if (!soft.includes(p.kind) || p.b === FORE) return true; if (inFoot(p.x, p.z, p.kind === 'bush' ? 8 : 0)) return cut(p); if (p.kind !== 'static' && p.kind !== 'bush' && p.x < -90 && p.z > -240 && p.z < 118 && Gmap.trail(p.x, p.z) > 0.42) return cut(p); if (p.x > -352 && p.x < -262 && p.z > 0 && p.z < 60 && p.H > 16 && Math.abs(p.x + 311) < 26) return cut(p); return true; });
+  const soft = ['', 'flower', 'dandelion', 'mush', 'bush', 'static'], inFoot = (X, Z, m = 0) => { const [x, z] = H.lc(X, Z); return x > H.x0 - 9 - m && x < H.x1 + 9 + m && z > H.z0 - 12 - m && z < H.z1 + 17 + m; }, gone = new Set(), cut = (p) => { gone.add(p); return false; };
+  for (const b of BANDS) if (b.i > 2) b.plants = b.plants.filter((p) => { if (!soft.includes(p.kind) || p.b === FORE) return true; if (inFoot(p.x, p.z, p.kind === 'bush' ? 8 : 0)) return cut(p); if (p.kind !== 'static' && p.kind !== 'bush' && p.x < -90 && p.z > -240 && p.z < 118 && Gmap.trail(p.x, p.z) > 0.42) return cut(p); if (p.x > -322 && p.x < -238 && p.z > -10 && p.z < 62 && p.H > 16) return cut(p); return true; });
   for (const k of ['flowers', 'glows']) World[k] = World[k].filter((p) => !gone.has(p)); World.hides = World.hides.filter((h) => !gone.has(h.p)); World.block = World.block.filter(([x, z, q]) => q > 25 || !inFoot(x, z, 6));
   // 池塘左岸的小路：把壓在路上的灌木往兩旁挪，動物才走得過去
   for (const q of World.block) { const [x, z, rad] = q; if (x < -200 || x > -60 || z < -150 || z > -20) continue; const p = BANDS.flatMap((b) => b.plants).find((k) => k.kind === 'bush' && k.x === x && k.z === z); if (!p) continue; let t = null, d = 1e9; for (const k of Trail.pts) { const e = Math.hypot(k[0] - x, k[1] - z); if (e < d) { d = e; t = k; } } const m = rad + 17 - d; if (m > 0) { p.x += (x < t[0] ? -1 : 1) * m; q[0] = p.x; const h = World.hides.find((k) => k.p === p); if (h) h.x = p.x; } }
-  World.rects = [[H.x0, H.z0, H.x1, H.z1], [H.dx - 26, H.z1, H.dx + 26, 4]]; // 牆、門前平台（連同廊柱）：動物不會走上來
+  World.rects = [[H.x0, H.z0, H.x1, H.z1], [H.dx - 26, H.z1, H.dx + 26, 4]]; // 牆、門前平台（連同廊柱），小屋自己的座標：動物不會走上來
   // 舊的小路不再有人走，補上草；屋角種花，屋頂也冒出幾叢草
   const was = (x, z) => old.some((q) => Math.abs(q[0] - x) < 14 && Math.abs(q[1] - z) < 14), ok = (x, z) => !inFoot(x, z) && Gmap.trail(x, z) < 0.42 && Pond.e(x, z) < -0.05 && Math.hypot(x - World.giant.x, z - World.giant.z) > 34;
   for (let i = 0; i < 900; i++) { const x = r.range(-372, -110), z = r.range(-140, 112); if (!was(x, z) || !ok(x, z) || r() < 0.35) continue; plant(r.pick(r() < 0.55 ? A.tuftS : A.tuft), x, z, { f: r.range(1.5, 2.4), flags: F_BASE, tl: r() < 0.5 ? 0 : r.range(0.05, 0.6) }); }
-  const bloom = (t, x, z, tl = 0) => { if (!ok(x, z)) return; World.flowers.push(plant(r.pick(A.flower[t]), x, z, { f: r.range(1.3, 1.9), zeta: 0.13, flip: r() < 0.5, flags: F_BASE, kind: 'flower', tl })); };
-  for (let i = 0; i < 13; i++) bloom(r.pick(['tulip', 'daisy', 'poppy', 'butter']), r.range(-286, -240), r.range(6, 15)); for (let i = 0; i < 8; i++) bloom(r.pick(['daisy', 'bell', 'lavender']), r.range(-366, -342), r.range(4, 14)); for (const [x, z] of [[-331, 74], [-326, 92], [-280, 96], [-278, 84], [-334, 58]]) bloom('daisy', x + r.range(-4, 4), z + r.range(-4, 4));
-  for (const [x, dz, k] of [[-345, 0, 0], [-300, 0, 1], [-281, -3, 0], [-238, 0, 1], [-229, 2, 0], [-324, 3, 1]]) { const z = H.zr + dz + 1.5, h = H.roofAt(x, z) - 1; plant(r.pick(k ? A.tuft : A.tuftS), x, z, { up: upOf(z, h), f: r.range(1.5, 2.2), kind: 'roof', b: BD.b, zb: 0.02 }); }
-  for (const [x, z, q, a] of [[-292, -30, 96, 0.5], [-335, -10, 34, 0.42], [-292, -8, 34, 0.42], [-250, -10, 34, 0.42], [-352, -36, 30, 0.4], [-232, -36, 30, 0.4]]) Gmap.stamp(Gmap.g, x, z, q, (d) => a * (1 - d), true); // 牆腳的陰影
+  const bloom = (t, lx, lz, tl = 0) => { const [x, z] = H.wc(lx, lz); if (!ok(x, z)) return; World.flowers.push(plant(r.pick(A.flower[t]), x, z, { f: r.range(1.3, 1.9), zeta: 0.13, flip: r() < 0.5, flags: F_BASE, kind: 'flower', tl })); };
+  for (let i = 0; i < 13; i++) bloom(r.pick(['tulip', 'daisy', 'poppy', 'butter']), r.range(-286, -240), r.range(6, 15)); for (let i = 0; i < 8; i++) bloom(r.pick(['daisy', 'bell', 'lavender']), r.range(-366, -342), r.range(4, 14)); for (const [x, z] of [[-228, 64], [-212, 84], [-246, 58], [-176, 58], [-144, 88]]) bloom('daisy', ...H.lc(x + r.range(-4, 4), z + r.range(-4, 4)));
+  for (const [x, dz, k] of [[-345, 0, 0], [-300, 0, 1], [-281, -3, 0], [-238, 0, 1], [-229, 2, 0], [-324, 3, 1]]) { const lz = H.zr + dz + 1.5, h = H.roofL(x, lz) - 1, [X, z] = H.wc(x, lz); plant(r.pick(k ? A.tuft : A.tuftS), X, z, { up: upOf(z, h), f: r.range(1.5, 2.2), kind: 'roof', zb: 0.02 }); }
+  for (const [x, z, q, a] of [[-292, -30, 96, 0.5], [-335, -10, 34, 0.42], [-292, -8, 34, 0.42], [-250, -10, 34, 0.42], [-352, -36, 30, 0.4], [-232, -36, 30, 0.4]]) Gmap.stamp(Gmap.g, ...H.wc(x, z), q, (d) => a * (1 - d), true); // 牆腳的陰影
 }
 
 /* ── 外觀 ── */
@@ -124,7 +131,7 @@ function buildHomeMesh() {
   H.mesh = m.build();
 }
 /* 會動的部件：[x, z, cos, sin] 繞直軸轉；第 4 號是吊燈，[x, 吊點高, 擺角, 旗標] */
-const homeParts = () => { const H = Home, D = H.dx, da = -H.door * 1.75, va = H.vane; return new Float32Array([0, 0, 1, 0, D - 12, H.z1 - 2, Math.cos(da), Math.sin(da), -341, H.zr, Math.cos(va), Math.sin(va), 0, 0, 1, 0, D + 22, 45, H.swing, 9, 0, 16, Wind.local(-262, -10) * 0.09, 9]); };
+const homeParts = () => { const H = Home, D = H.dx, da = -H.door * 1.75, va = H.vane + PI / 4; return new Float32Array([0, 0, 1, 0, D - 12, H.z1 - 2, Math.cos(da), Math.sin(da), -341, H.zr, Math.cos(va), Math.sin(va), 0, 0, 1, 0, D + 22, 45, H.swing, 9, 0, 16, Wind.local(-262, -10) * 0.09, 9]); };
 
 function updateHome(dt) {
   const H = Home, w = Wind.local(-300, H.zr), T = LAMPS[Weather.key] ?? 0.7; H.lampI = approach(H.lampI, T, 0.7, dt); H.door = approach(H.door, H.doorTo, 5.5, dt); H.gloom = approach(H.gloom, GLOOM[Weather.key] ?? 0.3, 0.6, dt); tickSmoke(dt);

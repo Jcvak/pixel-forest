@@ -66,10 +66,10 @@ function drawConifers(b, LU) {
   }
   if (P) { gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); }
 }
-const coniferPose = (p) => { const w = Wind.local(p.x, p.z); return { uTr: [p.x, p.z, 1 / p.p0, 0], uTs: [p.A, p.E, p.ref.ay, 0], uTa: [Math.cos(p.ro), Math.sin(p.ro)], uTw: [w, p.th, p.fl * (0.12 + Math.min(1.35, Math.abs(w)) * 0.8 + p.puff * 0.9), Weather.acc.cover] }; };
+const coniferPose = (p) => { const w = Wind.local(p.x, p.z); const k = p.b.i < 3 ? p.far ?? 1 : 1; return { uTr: [p.x, p.z, k / p.p0, 0], uTs: [p.A * k, p.E, p.ref.ay, 0], uTa: [Math.cos(p.ro), Math.sin(p.ro)], uTw: [w, p.th, p.fl * (0.12 + Math.min(1.35, Math.abs(w)) * 0.8 + p.puff * 0.9), Weather.acc.cover] }; };
 /* 投在地面上的影子：枝條的縫隙也會透光 */
 function coniferShadows(rts, cam0, cam2) {
   let P = null; const K = Math.abs(sunK[0]);
-  for (const p of Conifer.list) { if (!p.b.vis || Math.abs(p.x - CAM.x) > p.b.hw + (p.W * 0.6 + p.ref.ay * K) / p.p0) continue; if (!P) { BLEND.off(); gl.colorMask(true, false, true, false); P = useP('tshadow', { uRTs: rts, uK: sunK, uCam: cam0, uCam2: cam2, uTime: World.time % 1000, uA: bindT(0, MAIN_ATLAS.tA) }); } setU(P, coniferPose(p)); gl.bindVertexArray(p.ref.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, p.ref.mesh.n); }
+  for (const p of Conifer.list) { if (!p.b.vis || Math.abs(p.x - CAM.x) > p.b.hw + (p.W * 0.6 + p.ref.ay * K) / p.p0) continue; if (!P) { BLEND.off(); gl.colorMask(true, false, true, false); P = useP('tshadow', { uRTs: rts, uK: sunK, uCam: cam0, uCam2: cam2, uCam3: cam3(), uTime: World.time % 1000, uA: bindT(0, MAIN_ATLAS.tA) }); } setU(P, coniferPose(p)); gl.bindVertexArray(p.ref.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, p.ref.mesh.n); }
   if (P) { gl.bindVertexArray(null); gl.colorMask(true, true, true, true); }
 }

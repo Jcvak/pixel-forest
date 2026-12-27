@@ -99,7 +99,7 @@ function* buildAssets() {
 
 /* ───────── 地面資料圖：小徑、樹蔭、草色、花叢 ───────── */
 const Gmap = {
-  W: 512, D: 224, x0: -1150, z0: -640, w: 2300, d: 980, t: null, g: null, tex: null,
+  W: 656, D: 224, x0: -1150, z0: -640, w: 2946.875, d: 980, t: null, g: null, tex: null,
   init() { const n = this.W * this.D; this.t = new Float32Array(n); this.g = new Float32Array(n); for (const [x, z, w] of Trail.pts) this.stamp(this.t, x, z, w * 2, (d) => 1 - d); },
   stamp(a, x, z, r, f, add) { const cx = this.w / this.W, cz = this.d / this.D, i0 = Math.max(0, Math.floor((x - r - this.x0) / cx)), i1 = Math.min(this.W - 1, Math.ceil((x + r - this.x0) / cx)), j0 = Math.max(0, Math.floor((z - r - this.z0) / cz)), j1 = Math.min(this.D - 1, Math.ceil((z + r - this.z0) / cz)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(this.x0 + (i + 0.5) * cx - x, this.z0 + (j + 0.5) * cz - z) / r; if (d < 1) { const k = j * this.W + i, v = f(d); a[k] = add ? Math.min(1, a[k] + v) : Math.max(a[k], v); } } },
   at(a, x, z) { const i = ((x - this.x0) / this.w * this.W) | 0, j = ((z - this.z0) / this.d * this.D) | 0; return i < 0 || j < 0 || i >= this.W || j >= this.D ? 0 : a[j * this.W + i]; },
@@ -152,7 +152,7 @@ function limbPoint(lim, q) { const a = limbEye(lim, q); return [a[0] / lim.p.p0,
 function layoutWorld() {
   const r = RNG(77), P = (a) => r.pick(a), hw = (z) => CAMR + 345 / Math.min(1, pEye(z)), at = (X, row) => { const z = zy(row); return [X / pEye(z), z]; };
   // 小徑：沿著池塘前岸橫越整片草地，另一條繞到池後、通往林子深處
-  Trail.add([[-1250, 118], [-980, 150], [-700, 112], [-470, 138], [-290, 118], [-120, 128], [30, 120], [180, 110], [330, 128], [520, 92], [720, 118], [980, 142], [1250, 110]], 8.5);
+  Trail.add([[-1250, 118], [-980, 150], [-700, 112], [-470, 138], [-290, 118], [-120, 128], [30, 120], [180, 110], [330, 128], [520, 92], [720, 118], [980, 142], [1250, 110], [1400, 128], [1540, 92]], 8.5);
   Trail.add([[-290, 118], [-330, 58], [-300, -24], [-232, -88], [-140, -128], [-10, -142], [110, -160], [230, -134], [318, -72], [372, 8], [402, 70], [430, 112]], 6.5);
   Trail.add([[-232, -88], [-300, -190], [-370, -330], [-400, -560], [-380, -700]], 6); Trail.add([[318, -72], [420, -190], [470, -340], [430, -560], [440, -700]], 6);
   Trail.add([[-120, 128], [-108, 88], [-100, 46]], 5.5); Trail.add([[180, 110], [210, 76], [220, 40]], 5.5); Gmap.init();
@@ -176,7 +176,7 @@ function layoutWorld() {
   for (const X of [-600, -520, -440, -330, -236, -150, -34, 74, 186, 300, 396, 480, 590]) { const z = r.range(-575, -262); bush(r() < 0.2 ? P(A.berryBush) : P(A.backBush), X / pEye(z), z); }
   // 主舞台的大樹
   { const c = []; for (const [dx, up, i, f, dz] of [[-96, 244, 0, 0], [-60, 268, 1, 1], [-20, 288, 2, 0], [34, 276, 3, 1], [-118, 206, 4, 1], [70, 258, 5, 0], [-150, 262, 6, 0], [6, 250, 7, 1], [104, 286, 1, 0], [-52, 216, 3, 0], [-6, 280, 2, 1, 30], [44, 236, 5, 1, 40]]) c.push([A.oak[i], dx, up, f, dz]);
-    const t = addTree(A.giant, ...at(-188, 235), { amp: 2.4, f: 0.24, crown: c, camp: 4.6, fl: 1.15, root: A.giantRoot, dome: { n: 10, refs: A.oak, up: 262, ry: 50, rx: 130, rf: 44, rb: 84, a: 0.6, keep: (dx) => (dx < -28 ? -30 : 44) } }); World.giant = t;
+    const t = addTree(A.giant, ...at(-188, 235), { amp: 2.4, f: 0.24, crown: c, camp: 4.6, fl: 1.15, root: A.giantRoot, dome: { n: 10, refs: A.oak, up: 262, ry: 50, rx: 130, rf: 44, rb: 84, a: 0.6, keep: (dx) => (dx < -28 ? -72 : 44) } }); World.giant = t;
     const L1 = addLimb(t, A.limb[0], 172, 1, { in: 18, amp: 5, leaves: [[A.oakS[1], 0.34, 0, -10, 1], [A.oakS[0], 0.52, 6, 8, 0], [A.oakS[3], 0.68, 0, -9, 1], [A.oak[4], 0.86, 4, -6, 0], [A.oakS[2], 1, 6, 4, 1]] });
     const L2 = addLimb(t, A.limb[1], 158, -1, { in: 20, amp: 4.4, leaves: [[A.oakS[4], 0.45, 0, -8, 1], [A.oak[2], 0.8, 0, -4, 0], [A.oakS[1], 1, 0, 6, 1]] });
     World.mainLimbs = [L1, L2]; }
@@ -231,6 +231,7 @@ function layoutWorld() {
   const onLimb = (L, q) => () => { const a = limbEye(L, q); return [a[0], -a[1] + 4]; }, [L1, L2, L3] = World.mainLimbs; for (const [q, n] of [[0.22, 7], [0.44, 11], [0.62, 8], [0.8, 12], [0.94, 6]]) vine(L1.p, onLimb(L1, q), n); for (const [q, n] of [[0.5, 9], [0.85, 7]]) vine(L2.p, onLimb(L2, q), n); for (const q of [0.4, 0.75]) vine(L3.p, onLimb(L3, q), 8);
   for (const c of [World.giant.parts[3], World.giant.parts[5], World.giant.parts[8]]) vine(c, () => [c.x * c.p0 + c.dx, -c.up + c.dy + c.ref.h * 0.2], r.int(6, 10));
   layoutHome(r); // 大石頭和大樹之間的小屋：清出空地、把小徑接到門口
+  Shoreline.layout(); // 往右走到海邊的那一段
   // 樹蔭與落葉
   for (const t of World.trees) if (t.z > -640) Gmap.stamp(Gmap.g, t.x, t.z, 110, (d) => 0.62 * (1 - d) * (1 - d * 0.4), true); for (const t of Conifer.list) if (t.z > -640) Gmap.stamp(Gmap.g, t.x, t.z, 120, (d) => 0.85 * (1 - d * d), true); Gmap.bake();
 }

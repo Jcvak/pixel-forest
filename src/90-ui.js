@@ -7,13 +7,13 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 /* ── 使用者設定（只存在這台瀏覽器） ── */
 const Prefs = {
   key: 'pixel-forest-v1',
-  def: { vol: 80, muted: false, wind_: 100, water: 100, animal: 100, lens: 288, dof: 100, shafts: 100, dust: 100, wind: 100, hold: 48, cam: true, lifted: false, met: false },
+  def: { vol: 80, muted: false, wind_: 100, water: 100, animal: 100, lens: 288, dof: 100, shafts: 100, dust: 100, wind: 100, hold: 48, cam: true, lifted: false, met: false, under: 100, tag: true, dived: false, fed: false, beach: false },
   v: null,
   load() { let s = {}; try { s = JSON.parse(localStorage.getItem(this.key)) || {}; } catch {} this.v = { ...this.def }; for (const k in this.def) if (typeof s[k] === typeof this.def[k]) this.v[k] = s[k]; },
   save() { try { localStorage.setItem(this.key, JSON.stringify(this.v)); } catch {} },
   apply() {
     const v = this.v; Sound.setVolume(Math.pow(v.vol / 100, 1.6)); Sound.setMuted(v.muted); Sound.setMix('wind', v.wind_ / 100); Sound.setMix('water', v.water / 100); Sound.setMix('animal', v.animal / 100);
-    DOF.amt = v.dof / 100; FX.shafts = v.shafts / 100; FX.particles = v.dust / 100; Weather.windMul = v.wind / 100; Weather.hold = v.hold; VIEW.pixel = v.lens; FX.flashK = REDUCED.matches ? 0.25 : 1; // 減少動態時，閃電也不大片閃爍
+    DOF.amt = v.dof / 100; FX.shafts = v.shafts / 100; FX.particles = v.dust / 100; Weather.windMul = v.wind / 100; Weather.hold = v.hold; VIEW.pixel = v.lens; FX.flashK = REDUCED.matches ? 0.25 : 1; Ocean.Prefs.apply(); // 減少動態時，閃電也不大片閃爍
   },
 };
 
@@ -43,6 +43,8 @@ const Icons = (() => {
     snow: make(({ px }) => { px(7, 1, 'w', 1, 13); px(1, 7, 'w', 13, 1); for (let i = 3; i < 12; i++) { px(i, i, 'b'); px(14 - i, i, 'b'); } for (const [x, y] of [[6, 2], [8, 2], [6, 12], [8, 12], [2, 6], [2, 8], [12, 6], [12, 8]]) px(x, y, 'w'); px(6, 6, 'w', 3, 3); }),
     night: make(({ px, disc }) => { disc(7.5, 8.5, 6, (x, y) => (x < 5 ? '#fff3c4' : 'y'), (x, y) => Math.hypot(x + 0.5 - 10.4, y + 0.5 - 6.2) > 5.2); px(12, 3, 'w'); px(11, 8, 'w'); px(14, 6, 'b'); px(9, 4, 'b'); }),
     aurora: make(({ px }) => { const h = [6, 7, 8, 7, 6, 5, 5, 6, 7, 8, 8, 7, 6, 5]; for (let x = 0; x < 14; x++) { const y0 = 3 + Math.round(Math.sin(x * 0.62) * 1.8), n = h[x]; for (let i = 0; i < n; i++) px(x + 1, y0 + i, i < 2 ? 'v' : i < 4 ? '#8fc2e0' : 't'); } px(2, 0, 'w'); px(12, 0, 'w'); for (const [x, y] of [[2, 14], [3, 13], [4, 14], [9, 14], [10, 13], [11, 12], [12, 13], [13, 14]]) px(x, y, 'g'); px(0, 15, 'g', 16, 1); }),
+    tears: make(({ px, map }) => { map(['.......w........', '......www.......', '......www.......', '.....wwwww......', '.....wwwww......', '....wwwwwww.....', '....wbwwwww.....', '....wbbwwww.....', '.....wbbww......', '......www.......'].map((s) => s.replace(/w/g, 't'))); for (const [x, y, w] of [[1, 12, 3], [6, 12, 4], [12, 12, 3], [0, 13, 1], [4, 13, 2], [10, 13, 2], [15, 13, 1], [3, 15, 4], [9, 15, 4]]) px(x, y, 'b', w, 1); }),
+    meteor: make(({ px }) => { for (let i = 0; i < 9; i++) { px(13 - i, 2 + i, i > 5 ? 'w' : 'b'); if (i > 2) px(12 - i, 2 + i, i > 5 ? 'w' : 'b'); if (i > 5) px(13 - i, 3 + i, 'w'); } px(3, 10, 'w', 3, 3); px(4, 9, 'y'); px(4, 13, 'y'); px(2, 11, 'y'); px(6, 11, 'y'); px(4, 11, '#ffffff'); for (const [x, y] of [[2, 3], [10, 11], [13, 13], [6, 1]]) px(x, y, 'g'); }),
     dice: make(({ px }) => { px(3, 1, 'w', 10, 14); px(2, 2, 'w', 12, 12); px(1, 3, 'w', 14, 10); px(3, 14, 'g', 10, 1); for (const [x, y] of [[4, 4], [10, 4], [7, 7], [4, 10], [10, 10]]) px(x, y, 'i', 2, 2); }),
     sound: make((d) => { speaker(d); const { px } = d; px(9, 6, 'w', 1, 4); px(11, 4, 'w', 1, 2); px(12, 6, 'w', 1, 4); px(11, 10, 'w', 1, 2); px(13, 2, 'g', 1, 2); px(14, 4, 'g', 1, 8); px(13, 12, 'g', 1, 2); }),
     mute: make((d) => { speaker(d); for (let i = 0; i < 5; i++) { d.px(10 + i, 6 + i - 1, 'r'); d.px(14 - i, 6 + i - 1, 'r'); } }),
@@ -57,7 +59,7 @@ const Icons = (() => {
 
 /* ── 題款：把系統中文字縮到像素格上，再逐點顯現 ── */
 const Sign = {
-  st: 0, t: 0, W: 0, H: 0, buf: null, thr: null, img: null, hold: 6.5,
+  st: 0, t: 0, W: 0, H: 0, buf: null, thr: null, img: null, hold: 6.5, place: null, next: null,
   size() { return VIEW.W < 230 ? 26 : 30; },
   draw(text) {
     const s = this.size(), ch = [...text], gap = 2, W = s + 6, H = ch.length * (s + gap) + 4, Q = 4, c = document.createElement('canvas'); c.width = W * Q; c.height = H * Q;
@@ -76,16 +78,24 @@ const Sign = {
   },
   fit() { const k = Math.min(VIEW.S, Math.max(1, Math.round(innerHeight * VIEW.k / 290))) / VIEW.k, cv = $('glyphs'); document.documentElement.style.setProperty('--px', k + 'px'); if (this.W) { cv.style.width = this.W * k + 'px'; cv.style.height = this.H * k + 'px'; } },
   paint(p) { const { W, H, buf, thr, img } = this, d = img.data; for (let i = 0; i < W * H; i++) { const v = thr[i] < p ? 1 : 0, k = i * 4; d[k] = buf[k]; d[k + 1] = buf[k + 1]; d[k + 2] = buf[k + 2]; d[k + 3] = v ? buf[k + 3] : 0; } $('glyphs').getContext('2d').putImageData(img, 0, 0); },
-  seal(key) { // 朱印：天氣圖示的剪影
-    const c = $('seal'), g = c.getContext('2d'), m = Icons[key].getContext('2d').getImageData(0, 0, 16, 16).data; c.width = c.height = 20; g.fillStyle = '#c8402f'; g.fillRect(1, 0, 18, 20); g.fillRect(0, 1, 20, 18); g.clearRect(19, 6, 1, 2); g.clearRect(4, 19, 3, 1); g.clearRect(0, 13, 1, 1);
+  seal(ic) { // 朱印：圖示的剪影
+    const c = $('seal'), g = c.getContext('2d'), m = ic.getContext('2d').getImageData(0, 0, 16, 16).data; c.width = c.height = 20; g.fillStyle = '#c8402f'; g.fillRect(1, 0, 18, 20); g.fillRect(0, 1, 20, 18); g.clearRect(19, 6, 1, 2); g.clearRect(4, 19, 3, 1); g.clearRect(0, 13, 1, 1);
     g.fillStyle = '#fff1df'; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (m[(y * 16 + x) * 4 + 3] > 100) g.fillRect(x + 2, y + 2, 1, 1);
   },
-  show(key, hold = 6.5) { const w = WEATHERS[key]; this.draw(w.name); this.seal(key); $('note').textContent = w.note; $('say').textContent = `${w.name}，${w.note}`; this.st = 1; this.t = 0; this.hold = hold; $('sign').classList.add('on'); if (REDUCED.matches) this.paint(2); },
+  /* 天氣的題款：在森林和在海邊各有各的說法 */
+  show(key, hold = 6.5) { const w = (Shore.sea ? Ocean.WEATHERS : WEATHERS)[key]; this.say(w.name, w.note, Icons[key], hold); },
+  /* 牌子還掛著時先收起來，再換下一塊 */
+  say(name, note, icon, hold = 6, place = null) {
+    if (this.st && this.st < 3) { this.next = [name, note, icon, hold, place]; this.st = 3; this.t = 0; $('sign').classList.remove('on'); return; } if (this.st) { this.next = [name, note, icon, hold, place]; return; }
+    this.draw(name); this.seal(icon); $('note').textContent = note; $('say').textContent = `${name}，${note}`; this.st = 1; this.t = 0; this.hold = hold; this.place = place; this.next = null; $('sign').classList.add('on'); if (REDUCED.matches) this.paint(2);
+  },
+  /* 已經離開那個地方了，牌子就提早收起來 */
+  away() { this.next = null; this.place = null; if (this.st && this.st < 3) { this.st = 3; this.t = 0; $('sign').classList.remove('on'); } },
   tick(dt) {
-    if (!this.st) return; this.t += dt; const IN = 1.1, OUT = 0.9;
+    if (!this.st) return; this.t += dt; const IN = 1.1, OUT = this.next ? 0.45 : 0.9;
     if (this.st === 1) { if (!REDUCED.matches) this.paint(this.t / IN * 1.05); if (this.t > IN) { this.paint(2); this.st = 2; this.t = 0; } }
     else if (this.st === 2) { if (this.t > this.hold) { this.st = 3; this.t = 0; $('sign').classList.remove('on'); } }
-    else { if (!REDUCED.matches) this.paint(1.05 - this.t / OUT * 1.05); if (this.t > OUT) { this.paint(-1); this.st = 0; } }
+    else { if (!REDUCED.matches) this.paint(1.05 - this.t / OUT * 1.05); if (this.t > OUT) { this.paint(-1); this.st = 0; if (this.next) this.say(...this.next); } }
   },
 };
 
@@ -99,7 +109,7 @@ const UI = {
       b.addEventListener('click', () => this.pick(k)); $('weathers').append(b); this.btn[k] = b;
     });
     for (const [id, ic] of [['b-folk', 'paw'], ['b-dice', 'dice'], ['b-sound', 'sound'], ['b-tune', 'tune'], ['b-full', 'full']]) put($(id), ic);
-    $('b-folk').addEventListener('click', () => Folk.panel()); $('b-dice').addEventListener('click', () => this.shuffle()); $('b-sound').addEventListener('click', () => this.toggleSound()); $('b-tune').addEventListener('click', () => this.panel()); $('b-full').addEventListener('click', () => this.full()); $('p-close').addEventListener('click', () => this.panel(false)); $('p-reset').addEventListener('click', () => { Prefs.v = { ...Prefs.def, muted: Prefs.v.muted, lifted: Prefs.v.lifted, met: Prefs.v.met }; this.sync(); this.changed(); });
+    $('b-folk').addEventListener('click', () => Folk.panel()); $('b-dice').addEventListener('click', () => this.shuffle()); $('b-sound').addEventListener('click', () => this.toggleSound()); $('b-tune').addEventListener('click', () => this.panel()); $('b-full').addEventListener('click', () => this.full()); $('p-close').addEventListener('click', () => this.panel(false)); $('p-reset').addEventListener('click', () => { Prefs.v = { ...Prefs.def, muted: Prefs.v.muted, lifted: Prefs.v.lifted, met: Prefs.v.met, beach: Prefs.v.beach, dived: Prefs.v.dived, fed: Prefs.v.fed }; this.sync(); this.changed(); });
     if (!document.fullscreenEnabled) $('b-full').hidden = true;
     new ResizeObserver(() => document.documentElement.style.setProperty('--hud', $('hud').offsetHeight + 'px')).observe($('hud'));
     // 設定欄位：data-k 對應偏好名稱
@@ -117,8 +127,8 @@ const UI = {
   mark() { for (const k in this.btn) { const on = k === Weather.key; this.btn[k].setAttribute('aria-pressed', on); if (!on) this.btn[k].lastChild.style.width = ''; } $('b-dice').setAttribute('aria-pressed', Weather.auto); },
   pick(k) { const same = k === Weather.key; Weather.auto = false; Weather.go(k, 7); this.mark(); if (same) this.toast(`停在${WEATHERS[k].name}`); },
   shuffle() { Weather.auto = true; Weather.go(Weather.pickNext(), 7); this.mark(); },
-  async unlock() { if (Prefs.v.muted || Sound.ready) { $('hint').classList.remove('on'); return; } $('hint').classList.remove('on'); try { await Sound.start(); } catch (e) { console.warn(e); } this.soundIcon(); },
-  async toggleSound() { if (!Sound.ready) { Prefs.v.muted = false; Sound.setMuted(false); await this.unlock(); } else { Prefs.v.muted = !Prefs.v.muted; Sound.setMuted(Prefs.v.muted); } this.soundIcon(); Prefs.save(); },
+  async unlock() { if (Prefs.v.muted || Sound.ready) { $('hint').classList.remove('on'); return; } $('hint').classList.remove('on'); try { await Sound.start(); Shore.after(0); if (Sound.ready && !Ocean.Sound.ready) await Ocean.Sound.start(Sound.ctx); } catch (e) { console.warn(e); } this.soundIcon(); },
+  async toggleSound() { if (!Sound.ready) { Prefs.v.muted = false; Sound.setMuted(false); await this.unlock(); } else { Prefs.v.muted = !Prefs.v.muted; Sound.setMuted(Prefs.v.muted); } Ocean.Sound.setMuted(Prefs.v.muted); this.soundIcon(); Prefs.save(); },
   soundIcon() { const on = Sound.ready && !Prefs.v.muted, b = $('b-sound'), g = b.querySelector('canvas')?.getContext('2d'); if (!g) return; g.clearRect(0, 0, 16, 16); g.drawImage(on ? Icons.sound : Icons.mute, 0, 0); b.dataset.tip = on ? '關閉聲音' : '開啟聲音'; b.setAttribute('aria-label', b.dataset.tip); b.setAttribute('aria-pressed', on); },
   panel(open = $('panel').hidden) { if (open && innerWidth < 860 && !$('folk').hidden) Folk.panel(false); $('panel').hidden = !open; $('b-tune').setAttribute('aria-expanded', open); if (open) $('p-close').focus({ preventScroll: true }); else if ($('panel').contains(document.activeElement) || document.activeElement === document.body) $('b-tune').focus({ preventScroll: true }); },
   async full() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { this.toast('這個視窗不支援全螢幕'); } },
@@ -131,13 +141,14 @@ const UI = {
   wake() { this.idle = 0; document.body.classList.remove('idle'); },
   tick(dt) {
     Sign.tick(dt); if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if (this.hintT > 0 && (this.hintT -= dt) <= 0) { $('hint').classList.remove('on'); this.lifting = this.tapping = false; }
-    const quiet = !Cam.intro && !Room.on && !$('hint').classList.contains('on');
+    const quiet = !Shore.sea && !Cam.intro && !Room.on && !$('hint').classList.contains('on');
     if (!Prefs.v.met && !this.toldTap && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 2.5) { this.toldTap = this.tapping = true; this.hint('點動物可以摸摸牠、餵牠，點小屋可以進屋', 10); }
-    else if ((Prefs.v.met || this.toldTap) && !Prefs.v.lifted && !this.lifting && !this.lifted && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 6) { this.lifted = this.lifting = true; this.hint(matchMedia('(pointer: coarse)').matches ? '往上拖曳，就能從高處俯視森林' : '往下拖曳，就能從高處俯視森林', 9); }
-    if (this.pend && (Weather.k > 0.3 || Weather.k >= 1)) { Sign.show(this.pend); Sound.chime({ sunset: 1, night: 1, storm: 1, fog: 2, overcast: 2, snow: 2, aurora: 1 }[this.pend] || 0); this.pend = null; }
+    else if ((Prefs.v.met || this.toldTap) && !Prefs.v.lifted && !this.lifting && !this.lifted && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 6) { this.lifted = this.lifting = true; this.hint('往下拖曳，就能從高處俯視森林', 9); }
+    else if (Prefs.v.lifted && !Prefs.v.beach && !this.toldBeach && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 16) { this.toldBeach = true; this.hint('往右一直走，會走到海邊', 9); }
+    if (this.pend && (Weather.k > 0.3 || Weather.k >= 1)) { Sign.show(this.pend); (Shore.sea ? Ocean.Sound : Sound).chime({ sunset: 1, night: 1, storm: 1, fog: 2, overcast: 2, snow: 2, aurora: 1, tears: 1, meteor: 1 }[this.pend] || 0); this.pend = null; }
     // 目前天氣圖示下方的進度：距離下一次隨機變化還有多久
     const b = this.btn[Weather.key]; if (b) { const k = Weather.auto ? clamp(Weather.timer / Weather.hold) : 1, w = Math.round(k * 15) * 2 + 'px'; if (b.lastChild.style.width !== w) b.lastChild.style.width = w; }
-    this.idle += dt; if (this.idle > 4.5 && $('panel').hidden && $('folk').hidden && !Play.who && !Lift.on && !$('hud').matches(':hover') && !$('lift').matches(':hover, :focus-visible') && !$('hud').querySelector(':focus-visible')) document.body.classList.add('idle');
+    this.idle += dt; if (this.idle > 4.5 && $('panel').hidden && $('folk').hidden && !Play.who && !Lift.on && !$('hud').matches(':hover') && !$('lift').matches(':hover, :focus-visible') && !Ocean.Gauge.drag && !$('sea-gauge').matches(':hover, :focus-visible') && !$('hud').querySelector(':focus-visible')) document.body.classList.add('idle');
   },
 };
 
