@@ -9,7 +9,7 @@ const MAP = { x: -700, z: -420, w: 1800, h: 768 };   // 淺水高度圖涵蓋的
 const VIEW = Land.view; // 畫面大小和森林是同一份
 const homeX = () => clamp(VIEW.W * SEAV.wide / 2 - 150, 24, 96); // 沙灘的取景位置：畫面窄的時候靠左一點，椰子樹才不會被切掉
 const EYE = SEAV.EYE, TH1 = SEAV.TH1;                          // 平視時眼睛離海面的高度、俯視的角度
-const CAM = { x: 0, q: 0, e: 0, y: EYE, z: FOC, th: 0, s: 0, c: 1, xc: 256, yc: 184, g: 97, zg: 343, hx: 0, rx: 0, ry: 0, f: FOC, unit: 1, sub: 0, sx: 0, sy: 0 };
+const CAM = { x: 0, q: 0, e: 0, y: EYE, z: FOC, th: 0, s: 0, c: 1, xc: 256, yc: 184, g: 97, zg: 343, hx: 0, fx: 0, lead: 0, away: false, rx: 0, ry: 0, f: FOC, unit: 1, sub: 0, sx: 0, sy: 0 };
 
 /* 深度刻度：十個單位是一公尺，沉船大約在六十公尺深 */
 const metres = (y) => Math.max(0, -y) * 0.1;
@@ -20,6 +20,10 @@ function aimShore() {
   C.xc = K.xc; C.yc = K.hz + C.f * tan; C.y = LIFT + H; C.z = K.d / K.c - H * tan; C.dist = K.d; C.px = Math.floor(px / C.unit) * C.unit; C.rx = (px - C.px) / C.unit; C.ry = 0; C.hx = Math.max(px, XG); // 人還在森林裡的時候，海裡的動物照樣以沙灘為中心活動
   C.g = lerp(glass(), 60, sstep(0, 0.2, C.e)); C.zg = C.z - C.g * C.c; C.dep = C.sub = 0;
 }
+/* 魚群以哪裡為中心活動。平常就是鏡頭所在的地方；人還在森林裡、看不到海的時候，先聚在走過來會停下的那片海面，一到海邊就看得到魚。
+   看得到海之後，中心再慢慢回到鏡頭這裡 */
+const MEET = 360 - XG;
+function aimFish(dt) { const C = CAM; C.away = Land.cam.t < 1 && Land.cam.x - SHORE.OFF < -300; C.lead = C.away ? MEET : Math.max(0, C.lead - 45 * dt); C.fx = Math.max(C.hx, XG + C.lead); }
 /* 平視時那片大玻璃離鏡頭多遠。直的手機畫面比較高，玻璃拉近一點，底下才不會露出水線 */
 const glass = () => Math.min(97, EYE * CAM.f / (VIEW.H * 0.365) * 0.97);
 /* 依 q 算出這一幀的鏡頭 */

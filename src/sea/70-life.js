@@ -49,7 +49,7 @@ const Life = {
   /* 被吃掉的過客就此離場，下次再有別隻進來；定居的過一陣子由新的一隻補上，趁那裡沒人看著 */
   kill(p) { p.dead = true; p.st = ''; p.prey = null; p.hurt = 0; p.hp = undefined; p.back = p.den || p.home || p.S.re ? World.time + R.range(...(p.S.back || [14, 34])) : 1e9; },
   revive(p) { const d = p.den; if (p.S.re) return p.S.re(p); if (d && !this.seen(d[0], d[1], d[2], 70)) { this.place(p, d[0], d[1], d[2]); p.sp = null; p.set = false; return true; } p.back = World.time + 5; return false; },
-  place(p, x, y, z) { const S = p.S; p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.dead = false; p.fade = 1; p.hun = R() * 0.6; p.cool = R.range(6, 16); p.yaw = x > CAM.hx ? PI : 0; p.dir = x > CAM.hx ? -1 : 1; p.pitch = 0; p.w = 0; p.v = S.v; p.tt = 0; p.tx = CAM.hx + R.range(-160, 160); p.ty = y; p.tz = z; p.st = ''; p.hid = false; p.up = false; p.say = S.say || ''; p.ok = false; p.sc = (S.sc ?? 1) * R.range(...(S.vary || [0.92, 1.08])); p.fr = 0; p.shake = 0; p.leave = false; p.enter = 0; p.Z = null; p.sent = 0; p.run = 0; p.food = null; },
+  place(p, x, y, z) { const S = p.S, cx = S.alt ? CAM.hx : CAM.fx; p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.dead = false; p.fade = 1; p.hun = R() * 0.6; p.cool = R.range(6, 16); p.yaw = x > cx ? PI : 0; p.dir = x > cx ? -1 : 1; p.pitch = 0; p.w = 0; p.v = S.v; p.tt = 0; p.tx = cx + R.range(-160, 160); p.ty = y; p.tz = z; p.st = ''; p.hid = false; p.up = false; p.say = S.say || ''; p.ok = false; p.sc = (S.sc ?? 1) * R.range(...(S.vary || [0.92, 1.08])); p.fr = 0; p.shake = 0; p.leave = false; p.enter = 0; p.Z = null; p.sent = 0; p.run = 0; p.food = null; },
   step(dt) {
     this.frame++; Food.step(dt); Poke.t = Math.max(0, Poke.t - dt); for (const s of this.schools) s.step(dt);
     const C = CAM, hi = C.e > 0 ? 400 : C.y + 430, lo = C.e > 0 ? -520 : C.y - 430, L = this.list, now = World.time;
@@ -91,7 +91,7 @@ function advance(f, dt) { const c = Math.cos(f.pitch); f.vx = Math.cos(f.yaw) * 
 function cruise(f, dx, dy, dz, spd, dt, k = 1) {
   const S = f.S, [za, zb] = laneOf(f), rad = S.r * f.sc, l = hyp(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; const cp = Math.cos(f.pitch), la = rad * 0.7 + f.v * 0.5, mar = rad * 0.55 + 16, X = f.x + Math.cos(f.yaw) * cp * la, Y = f.y + Math.sin(f.pitch) * la, Z = f.z + Math.sin(f.yaw) * cp * la, d = Sea.dist(X, Y, Z);
   if (d < mar) { Sea.away(X, Y, Z, _g); const into = Math.min(0, dx * _g[0] + dy * _g[1] + dz * _g[2]), w = (mar - d) / mar * 1.8 - into; dx += _g[0] * w; dy += _g[1] * w; dz += _g[2] * w; }
-  if (!f.den && !f.host && !f.leave) { const lx = CAM.hx - Life.span(f) * (f.bg ? 0.85 : 0.62); if (f.x < lx) dx += Math.min(3, (lx - f.x) * 0.03); } // 左邊是沙灘，沒有出口：靠近左緣就轉回來
+  if (!f.den && !f.host && !f.leave) { const lx = CAM.fx - Life.span(f) * (f.bg ? 0.85 : 0.62); if (f.x < lx) dx += Math.min(3, (lx - f.x) * 0.03); } // 左邊是沙灘，沒有出口：靠近左緣就轉回來
   if (f.y > -S.top) dy = Math.min(dy, (-S.top - f.y) * 0.08); if (f.z > zb) dz -= (f.z - zb) * 0.03; else if (f.z < za) dz += (za - f.z) * 0.03; if (f.z > zb + 14) f.z -= (f.z - zb - 14) * Math.min(1, dt * 1.5);
   const T = S.turn * k; let wp = clamp(Math.atan2(dy, hyp(dx, dz)), -S.mp, S.mp);
   if (S.r > 41 && !S.scary && f.y > -200) { const lo = -Math.asin(clamp((10 - f.y - f.mo.y1 * f.sc) / (-f.mo.x0 * f.sc), -0.06, 1)); if (wp < lo) { f.y -= (lo - wp) * f.v * 0.6 * dt; wp = lo; } } // 大鯊魚在水面附近放平身體往下沉，尾巴才不會整支豎出水面
@@ -154,7 +154,7 @@ class School {
   }
   step(dt) {
     const S = this.S; this.t += dt; this.alarm = Math.max(0, this.alarm - dt); this.near.length = 0; const rad = Math.max(this.L * 0.6, this.Rb) + 120; for (const k of S.fears) for (const t of Life.by[k] || []) if (!t.dead && !t.calm && Math.abs(t.x - this.x) < rad + t.S.r && Math.abs(t.y - this.y) < rad && Math.abs(t.z - this.z) < rad + 60) { this.near.push(t); if (t.st === 'hunt' || t.S.scary) this.alarm = Math.max(this.alarm, 5); } if (Poke.t > 0 && hyp(Poke.x - this.x, Poke.y - this.y) < rad) this.near.push(Poke);
-    this.ball += ((this.alarm > 0 || this.mill && !this.leave && Math.abs(this.x - CAM.hx) < 190 ? 1 : 0) - this.ball) * Math.min(1, dt * 1.1); this.spin += dt * (0.5 + 0.7 * (this.alarm > 0 ? 1 : 0)) * (this.sp || 1);
+    this.ball += ((this.alarm > 0 || this.mill && !this.leave && Math.abs(this.x - CAM.fx) < 190 ? 1 : 0) - this.ball) * Math.min(1, dt * 1.1); this.spin += dt * (0.5 + 0.7 * (this.alarm > 0 ? 1 : 0)) * (this.sp || 1);
     if (!this.leave && this.brain && this.brain(this, dt)) return; const v = lerp(S.v, S.v * 0.35, this.ball) * (this.leave ? Math.max(1.15, 34 / S.v) : 1); if ((this.tt -= dt) < 0 || hyp(this.tx - this.x, this.ty - this.y) < 60) roam(this); cruise(this, this.tx - this.x, this.ty - this.y, this.tz - this.z, v, dt);
   }
   /* 第 f 隻現在應該在哪裡 */

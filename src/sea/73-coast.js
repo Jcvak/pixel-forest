@@ -38,18 +38,20 @@ const Shoals = Object.assign(Object.create(Gate), {
     fusilier: [7, 1, 60, 110], snapper: [4.4, 0.9, 70, 120], tang: [4, 0.8, 60, 110], sardine: [3.6, 1, 55, 95], batfish: [2.8, 0.7, 60, 110], sweetlips: [2.6, 0.7, 60, 110], gt: [3, 0.9, 45, 80], eagle: [4, 1, 60, 100],
     turtle: [3.4, 0.6, 60, 100, 1, 2], blacktip: [3, 0.6, 60, 100, 1, 2], napoleon: [2.4, 0.6, 60, 110], barracuda: [2, 0.9, 50, 85], manta: [2, 1.1, 50, 90], puffer: [1.4, 0.3, 60, 100, 1, 2], butterfly: [1.4, 0.3, 50, 90, 2, 3],
   },
-  FAV: new Set(), guests: [], last: {}, count: {}, burst: 14, max: 19, gap: [0.6, 2], keepR: 520, swift: 0.06, ahead: 1.5, high: false,
+  FAV: new Set(), guests: [], last: {}, count: {}, next: null, old: null, hold: 0, burst: 14, max: 19, gap: [0.6, 2], keepR: 520, near: 1, swift: 0.06, ahead: 1.5, high: false,
   /* 越往深處越少，下面才安靜 */
-  aim() { return (lerp(9, 3, sstep(-100, -300, Life.look)) + 4 * (this.high ? 1 : 0) + 0.9 * n1(World.time / 37, 5)) * clamp(0.4 + VIEW.W / 760, 0.85, 1.25); },
+  aim() { return (lerp(9, 3, sstep(-100, -300, Life.look)) + 4 * (this.high ? 1 : 0) + 0.9 * n1(World.time / 37, 5)) * clamp(0.4 + VIEW.W / 760, 0.85, 1.25) * (CAM.away ? 0.9 : 1); },
   BACK: [[-190, -110], [-330, -180]], FRONT: [[-90, 20], [0, 100]],
   /* 人在水面上平視的時候，水裡被反光遮著看不到：趁這時把前前後後的魚都擺好，拉到俯視才不會空蕩蕩 */
-  veil() { return CAM.y > 21 && CAM.e < 0.1 && !Villa.on; },
+  veil() { return CAM.away || CAM.y > 21 && CAM.e < 0.1 && !Villa.on; },
   /* 多試幾個位置，挑離其他魚群最遠的，才會散得平均 */
-  spot(S, r, o) { if (!o.at) return Gate.spot.call(this, S, r, o); let best = null, bd = -1; for (let i = 0; i < 5; i++) { const p = Gate.spot.call(this, S, r, o); if (!p) continue; let d = 1e9; for (const u of this.guests) { const g = u.s || u.L[0]; d = Math.min(d, hyp(g.x - p[0], (g.y - p[1]) * 0.5, g.z - p[2])); } if (Math.abs(p[0] - o.at[0]) > Life.half(0) * 1.05) d *= 0.4; if (d > bd) { bd = d; best = p; } } return best; },
+  spot(S, r, o) { if (!o.at) return Gate.spot.call(this, S, r, o); let best = null, bd = -1; for (let i = 0; i < 5; i++) { const p = Gate.spot.call(this, S, r, o); if (!p) continue; let d = 1e9; for (const u of this.guests) { const g = u.s || u.L[0]; d = Math.min(d, hyp(g.x - p[0], (g.y - p[1]) * 0.5, g.z - p[2])); } if (!CAM.away && Math.abs(p[0] - o.at[0]) > Life.half(0) * 1.05) d *= 0.4; if (d > bd) { bd = d; best = p; } } return best; },
   /* 準備潛下去的那一刻，還看不到水裡，先把前面的那些移到後排，眼前才不會擠成一團。移不過去的就自己慢慢游過去。浮上來的時候反過來，請一半回到前面 */
   step(dt) {
-    const h = CAM.e > 0.02 || CAM.y > 21; if (h !== this.high) { this.high = h; for (const u of this.guests) if (h ? !u.front && R() < 0.5 : u.front) this.shift(u, h); } Gate.step.call(this, dt);
+    const h = CAM.e > 0.02 || CAM.y > 21; if (h !== this.high) { this.high = h; if (!h) this.trim(); for (const u of this.guests) if (h ? !u.front && R() < 0.5 : u.front) this.shift(u, h); } Gate.step.call(this, dt);
   },
+  /* 俯視時魚多才好看，潛下去就嫌擠：趁還看不到水裡，先收到水下該有的數量。看不到的、離得遠的先收 */
+  trim() { const L = this.guests.map((u) => [u, (u.L.some((f) => f.ok) ? 0 : 1e4) + Math.abs((u.s || u.L[0]).x - CAM.fx)]).sort((a, b) => b[1] - a[1]); for (const [u] of L) { if (this.load(CAM.fx) <= this.aim() + 0.6) break; if (u.L.some((f) => f === Cam.follow)) continue; this.retire(this.guests.indexOf(u)); } },
   shift(u, front) {
     u.front = front; const g = u.s || u.L[0], r = Math.min(g.S.r, 90) * 0.7 + 14, B = front ? this.FRONT : this.BACK, k = R() < 0.5 ? 0 : 1; let Z = B[k], d = 0; for (let i = 0; i < 12 && !d; i++) { Z = B[(i + k) % 2]; const z = R.range(...Z); if (Sea.dist(g.x, g.y, z) > r) d = z - g.z; }
     if (d) { if (u.s) { u.s.z += d; u.s.tz = u.s.z; } for (const f of u.L) f.z += d; } if (u.s) u.s.Z = Z; for (const f of u.L) { f.Z = Z; if (!u.s) f.tz = f.z; }

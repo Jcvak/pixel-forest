@@ -30,5 +30,5 @@ function* build(ctx, half) {
   initGL(ctx, half); buildSharedTextures(); yield 0.02; buildPrograms(); yield 0.12; buildClouds(); yield 0.16; for (let i = 0; i < ASSETS.length; i++) { ASSETS[i](); yield lerp(0.16, 0.42, i / ASSETS.length); }
   for (const k of buildTerrain()) yield lerp(0.42, 0.7, k); for (const k of buildProps()) yield lerp(0.7, 0.84, k); for (const k of buildLandmarks()) yield lerp(0.84, 0.88, k); Herd.init(); for (const k in Models) { Herd.add(Models[k], Models[k].capN); yield 0.92; } initTargets(); Fx.init(); gl.bindVertexArray(null); yield 1;
 }
-function open(key) { Weather.auto = false; Weather.init(key); Prefs.apply(); aimCam(); populate(); Gauge.init(); }
+function open(key) { Weather.auto = false; Weather.init(key); Prefs.apply(); aimCam(); aimFish(0); populate(); Gauge.init(); }
 return { CAM, Cam, World, Weather, WEATHERS, Sea, Mouse, Input, Render, RT, FX, PAD, Life, Director, Sound, Gauge, Tag, UI, Prefs, Villa, TILT, XL, XR, XG, homeX, diveFrom, aimCam, stepWorld, proj, build, open };
