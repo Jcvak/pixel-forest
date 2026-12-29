@@ -79,6 +79,12 @@ ramp('fire', '#8e2010 #c83c12 #ef6618 #fc942a #ffc048 #ffe07c #fff4ba #fffdea');
 // 心情符號：自己會亮，夜裡也看得清楚
 ramp('love', '#5b1029 #92183a #c92c4c #ee5063 #fb7f84 #ffaca6 #ffd5cc #fff3ee');
 ramp('mark', '#2c4a5a #4b7686 #7fa9ae #b9d5cd #e2f0e2 #f4faee #fdfff8 #ffffff');
+// 狗狗：白毛的暗部偏冷、背上帶一點奶茶色，耳朵裡是粉紅的
+ramp('fur', '#4a4a62 #6f7089 #9696ab #bcbbc8 #dbd8dc #f0ece8 #fcf9f4 #ffffff');
+ramp('furTan', '#584a50 #80695f #a68c79 #c9b095 #e3cdb0 #f2e2c9 #fbf3e2 #fffdf7');
+ramp('furWet', '#3c4055 #5a6078 #7d8395 #a0a4b0 #bfc0c6 #d9d8d9 #ece9e6 #fbf9f5');
+ramp('earPink', '#5c2f3a #8a4a54 #b86c74 #dc918f #f1b3ab #fad0c6 #fee6de #fff6f2');
+ramp('tongue', '#5e1a2c #8e2f40 #c14c58 #e56f75 #f79290 #fcb4ac #fed3ca #fff0ec');
 
 const RAMP_COUNT = RAMPS.length;
 /* 材質旗標 */

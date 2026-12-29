@@ -90,7 +90,7 @@ AI.duck = (c, dt) => {
   c.rushT -= dt; if (c.flapT > 0) { c.flapT -= dt; g.flap = 1; c.po.flap = Math.max(c.po.flap || 0, 0.5); if (R() < dt * 20 && c.fix.swim) { splash(c.x + R.range(-8, 8), c.z + R.range(-8, 8), 1, 0.7, undefined, Pond.H); Pond.drop(c.x, c.z, 0.35, 3); } } c.fast = c.flapT > 0;
   let v = c.rushT > 0 ? 52 : v0, goal = false; const f = Zoo.food.find((q) => q.wet && (!q.by || q.by === c) && gap2(q, c) < 150);
   if (f && c.st !== 'dab' && !c.sleep) { f.by = c; const d = gap2(f, c) || 1; c.tx = f.x - (f.x - c.x) / d * 7 * c.size; c.tz = f.z - (f.z - c.z) / d * 7 * c.size; v = Math.max(v, 30); if (d < 11 * c.size + 3) { g.graze = 1; c.ta = Math.atan2(f.z - c.z, f.x - c.x); if ((c.eatT = (c.eatT || 0) + dt) > 0.4) { c.eatT = 0; Zoo.food.splice(Zoo.food.indexOf(f), 1); Life.ate(c, f); Pond.drop(f.x, f.z, 0.7, 2); snd('munch', c); } } c.st = 'swim'; goal = true; }
-  else if (kid && c.st !== 'dab') { const p = c.pred, gap = p === lead ? 17 : 11; c.tx = p.x - Math.cos(p.a) * gap; c.tz = p.z - Math.sin(p.a) * gap + n1(c.t * 0.4, c.i) * 1.6; if (Math.hypot(c.tx - c.x, c.tz - c.z) > 26) v = 30; c.st = 'swim'; if (R() < dt * 0.12 && c.seen()) snd('peep', c, 0.6); c.sleep = lead.sleep; }
+  else if (kid && c.st !== 'dab') { const p = c.pred, gap = p === Dog ? 27 : p === lead ? 17 : 11; c.tx = p.x - Math.cos(p.a) * gap; c.tz = p.z - Math.sin(p.a) * gap + n1(c.t * 0.4, c.i) * 1.6; if (Math.hypot(c.tx - c.x, c.tz - c.z) > 26) v = 30; c.st = 'swim'; if (R() < dt * 0.12 && c.seen()) snd('peep', c, 0.6); c.sleep = lead.sleep; }
   let want = 0; if (c.st === 'swim') { const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz); if (d > (kid ? 3 : 5)) { const da = steer(c, Math.atan2(dz, dx), c.rushT > 0 ? 5 : kid ? 3.4 : 1.7, dt); want = v * clamp(d / 16, 0.15, 1) * clamp(1.25 - Math.abs(da) / 1.3, 0.12, 1); } else if (!kid && !goal) c.set('rest', R.range(2, 7)); }
   if (!want) { if (c.ta !== null) { if (Math.abs(steer(c, c.ta, 2, dt)) < 0.05) c.ta = null; } else c.om = approach(c.om, 0, 6, dt); }
   c.v = approach(c.v, want, want ? 2.4 : 1.4, dt);
@@ -98,6 +98,7 @@ AI.duck = (c, dt) => {
   if (kid && c.sleep && c.v < 4) g.sleep = 1; if (c.quackT > 0) { c.quackT -= dt; g.quack = Math.sin(c.quackT * 24) > 0 ? 1 : 0; }
   // 邊界：碰到岸就往池心推；水面上會被風輕輕吹走
   const w = Wind.local(c.x, c.z) * (c.fix.swim ? 1 : 0); c.x += (Math.cos(c.a) * c.v + w * 2.4) * dt; c.z += Math.sin(c.a) * c.v * dt; const e = Pond.e(c.x, c.z); if (e < 0.13) { const [ox, oz] = Pond.out(c.x, c.z), k = (0.13 - e) * 60 * dt * 4; c.x -= ox * k; c.z -= oz * k; }
+  if (Dog && Dog.mode === 'swim' && Dog.x < 1300) { const dx = c.x - Dog.x, dz = c.z - Dog.z, d = Math.hypot(dx, dz) || 1, r = 19; if (d < r) { c.x += dx / d * (r - d) * 4 * dt; c.z += dz / d * (r - d) * 4 * dt; } }
   for (const o of Zoo.ducks) if (o !== c) { const dx = c.x - o.x, dz = c.z - o.z, d = Math.hypot(dx, dz) || 1, r = 11 * (c.size + o.size) * 0.5; if (d < r) { c.x += dx / d * (r - d) * 3 * dt; c.z += dz / d * (r - d) * 3 * dt; } }
   const sp = c.v, p0 = c.ph; g.mv = clamp(sp / 8); c.ph = mod(c.ph + sp * dt / (c.fix.swim ? 14 : 7 * c.size), 1); c.fix.tilt = 0;
   if (c.fix.swim) { if (sp > 3 && (c.wake = (c.wake || 0) + dt * sp) > 5) { c.wake = 0; Pond.drop(c.x - Math.cos(c.a) * 5 * c.size, c.z - Math.sin(c.a) * 5 * c.size, 0.16 + sp * 0.007, kid ? 1.6 : 2.4); } c.h = Pond.H + (c.jy || 0) + Pond.h(c.x, c.z) * 1.6; }
@@ -213,27 +214,29 @@ window.scareAll = (pw = 1) => { for (const c of Zoo.list) { if (c.hid || !c.seen
 
 function updateAnimals(dt) {
   const T = ENVS[Weather.key], E = Weather.env; Eco.night = T.moon > 0.5; Eco.rain = E.rain; Eco.storm = T.storm > 0.5; Eco.cold = T.cover > 0.5 || Weather.acc.cover > 0.4; Eco.wind = Math.abs(Wind.now); if (!Zoo.ready || !Zoo.on) return;
-  Zoo.rider = Zoo.list.some((c) => c.kind === 'bird' && c.pc && c.pc.c); for (const c of Zoo.list.slice()) if (!c.dead) c.tick(dt); Flesh.apart(dt); Life.tick(dt); Emote.tick(dt); for (let i = Later.length - 1; i >= 0; i--) if (World.time >= Later[i].t) Later.splice(i, 1)[0].fn(); updateKoi(dt); updateBugs(dt); updateFood(dt);
+  Zoo.rider = Zoo.list.some((c) => c.kind === 'bird' && c.pc && c.pc.c); for (const c of Zoo.list.slice()) if (!c.dead && c !== Dog) c.tick(dt); /* 狗狗在主迴圈裡更新，到了海邊也不會停 */ Flesh.apart(dt); Life.tick(dt); Emote.tick(dt); for (let i = Later.length - 1; i >= 0; i--) if (World.time >= Later[i].t) Later.splice(i, 1)[0].fn(); updateKoi(dt); updateBugs(dt); updateFood(dt);
 }
 
 /* ───────── 繪製掛鉤 ───────── */
 function uploadPuppets() { if (Zoo.ready) PUP.upload(); }
 const HOT = []; // 停在貼近鏡頭的樹枝上：跟著那層樹冠一起畫
 /* 決定每隻動物這一幀屬於哪個深度帶 */
-function posePuppets() { HOT.length = 0; if (!Zoo.ready || !Zoo.on) return; for (const c of Zoo.list) { if (c.hid) { c.bd = null; continue; } c.bd = c.band || bandOf(c.pz); if (c.over && CAM.e > 0.12) { homo(c.over, c.over.dx, c.over.up); if (HM.p > c.bd.p * 1.3) { HOT.push(c); c.bd = null; } } } }
-function pushCritter(I, c, b, z, al = 1) {
-  proj(c.px, c.h, c.pz); const p = PR.p; if (p <= 0 || PR.x < -60 * p || PR.x > VIEW.W + 60 * p || PR.y < -50 || PR.y > VIEW.H + 90 * p) return; const X = Math.floor(PR.x + b.fx + PAD + 0.5), Y = Math.floor(PR.y + b.fy + PAD + 0.5); proj(c.px, 0, c.pz);
-  pushInst(I, X, Y, z, F_ANIM, c.cell.ref, 0, 0, 0, 0, (c.kind === 'stag' ? 0.1 : 0.35) + (c === Play.hot || c === Play.who ? 0.7 : 0), fogOf(p), X, (c.shadow ? Math.floor(PR.y + b.fy + PAD + 0.5) : Y) - 3 * (1 - CAM.top), mistOf(p), al);
+function posePuppets() { HOT.length = 0; if (!Zoo.ready || !Zoo.on) return; for (const c of Zoo.list) { if (c.hid || c === Dog && c.sea) { c.bd = null; continue; } c.bd = c.band || bandOf(c.pz); if (c.over && CAM.e > 0.12) { homo(c.over, c.over.dx, c.over.up); if (HM.p > c.bd.p * 1.3) { HOT.push(c); c.bd = null; } } } }
+/* k：這張小圖一格是大格子的幾分之一（只有狗狗用細格子） */
+function pushCritter(I, c, b, z, al = 1, k = 1) {
+  proj(c.px, c.h, c.pz); const p = PR.p; if (p <= 0 || PR.x < -60 * p || PR.x > VIEW.W + 60 * p || PR.y < -50 || PR.y > VIEW.H + 90 * p) return; const X = Math.floor((PR.x + b.fx + PAD) * k + 0.5) / k, Y = Math.floor((PR.y + b.fy + PAD) * k + 0.5) / k; proj(c.px, 0, c.pz);
+  pushInst(I, X, Y, z, F_ANIM, c.cell.ref, 0, 0, 0, 0, (c.kind === 'stag' ? 0.1 : 0.35) + (c === Play.hot || c === Play.who ? 0.7 : 0), fogOf(p), X, (c.shadow ? Math.floor(PR.y + b.fy + PAD + 0.5) : Y) - 3 * (1 - CAM.top), mistOf(p), al, 1 / (c.fk || 1));
 }
 function buildAnimals(b) {
   const I = GLX.inst; b.a0 = b.a1 = I.n; if (!Zoo.ready || !Zoo.on) return; const ref = Bugs.ref, t = World.time, N = F_NOSNOW | F_NODAP, at = (x, h, z) => { if (bandOf(z) !== b) return false; proj(x, h, z); return PR.p > 0 && PR.x > -20 && PR.x < VIEW.W + 20 && PR.y > -20 && PR.y < VIEW.H + 20; }, X = () => Math.floor(PR.x + b.fx + PAD + 0.5), Y = () => Math.floor(PR.y + b.fy + PAD + 0.5);
-  for (const c of Zoo.list) if (c.bd === b) pushCritter(I, c, b, c.depth || depthOf(b, c.pz) + 0.002, c.fade ?? 1); Emote.build(b, I);
+  for (const c of Zoo.list) if (c.bd === b && c !== Dog) pushCritter(I, c, b, c.depth || depthOf(b, c.pz) + 0.002, c.fade ?? 1); Emote.build(b, I);
   for (const q of Bugs.b) if (q.on && at(q.x, q.h, q.z)) { const fr = q.st === 1 ? (Math.sin(t * 2.2 + q.i) > 0.35 ? 1 : CAM.e > 0.5 ? 0 : 2) : [0, 1, CAM.e > 0.5 ? 1 : 2, 3][Math.floor(q.ph) & 3]; pushInst(I, X(), Y(), Math.min(0.96, depthOf(b, q.z) + 0.012), N | (q.vx < 0 ? 1 : 0), ref.bf[q.k][fr], 0, 0, 0, 0, 1.6, fogOf(PR.p), 0, 0, 0, 1); }
   for (const q of Bugs.d) if (q.on && at(q.x, q.h, q.z)) pushInst(I, X(), Y(), Math.min(0.96, depthOf(b, q.z) + 0.01), N, q.cell.ref, 0, 0, 0, 0, 1.2, fogOf(PR.p), 0, 0, 0, 1);
   for (const q of Bugs.bats) if (q.on && at(q.x, q.h, q.z)) pushInst(I, X(), Y(), depthOf(b, q.z), N, ref.bat[[0, 1, 2, 1][Math.floor(q.ph) & 3]], 0, 0, 0, 0, 0, fogOf(PR.p), 0, 0, 0, 1);
   const F = Bugs.flock; if (F && !F.low && b.id === 'sky') for (const q of F.b) pushInst(I, Math.floor(F.x + F.d * q.ox) + VIEW.half + PAD, Math.floor(F.y + q.oy + Math.sin(F.t * 1.1 + q.ph * 9) * 1.2 + CAM.dy) + VIEW.yo + PAD, 0.93, N, ref.far[[0, 1, 2, 1][Math.floor((F.t * 2.6 + q.ph) * 4) & 3]], 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
   for (const f of Zoo.food) if (at(f.x, f.wet ? Pond.H + Pond.h(f.x, f.z) * 2 : f.h, f.z)) pushInst(I, X(), Y(), Math.min(0.96, depthOf(b, f.z) + 0.008), F_NOSNOW, ref.food[f.k], 0, 0, 0, 0, 0.8, fogOf(PR.p), X(), Y(), 0, clamp((70 - f.t) / 4));
-  b.a1 = I.n;
+  if (Dog) for (const q of Dog.toys) if (Shore.mode !== 'sea' && q.x <= shoreEdge(q.z) + 40 && at(q.x, q.h, q.z)) pushInst(I, X(), Y(), Math.min(0.97, depthOf(b, q.z) + (q.held ? 0.02 : 0.008)), N, q.ref, 0, 0, 0, 0, q.k === 'mark' ? 1.4 : 0.8, fogOf(PR.p), X(), Y(), 0, q.al);
+  b.a1 = b.d0 = I.n; if (Dog && Dog.bd === b) pushCritter(I, Dog, b, Dog.depth || depthOf(b, Dog.pz) + 0.002, 1, VIEW.dk); b.d1 = I.n; // 狗狗自己一層，見 80-render.js 的 drawPet
 }
 /* 貼近鏡頭的一層：高枝上的鳥、從鏡頭下掠過的雁群 */
 function buildOver(b) {
@@ -242,14 +245,14 @@ function buildOver(b) {
 }
 /* 池中：游動的錦鯉、水鳥的倒影 */
 function buildPondLife(b) {
-  const I = GLX.inst; b.a0 = b.a1 = I.n; if (!Zoo.ready || !Zoo.on) return; const ice = Weather.acc.ice, put = (x, h, z, d, fl, ref, br, k) => { proj(x, h, z); if (PR.p > 0 && PR.x > -30 && PR.x < VIEW.W + 30) pushInst(I, Math.floor(PR.x + b.fx + PAD + 0.5), Math.floor(PR.y + b.fy + PAD + 0.5), d, fl, ref, 0, 0, 0, 0, br, 0, 0, 0, k, 1); }, dz = (z) => clamp(0.1 + 0.8 * (z + 100) / 200, 0.06, 0.94);
+  const I = GLX.inst; b.a0 = b.a1 = I.n; if (!Zoo.ready || !Zoo.on) return; const ice = Weather.acc.ice, put = (x, h, z, d, fl, ref, br, k, sc = 1) => { proj(x, h, z); if (PR.p > 0 && PR.x > -30 && PR.x < VIEW.W + 30) pushInst(I, Math.floor(PR.x + b.fx + PAD + 0.5), Math.floor(PR.y + b.fy + PAD + 0.5), d, fl, ref, 0, 0, 0, 0, br, 0, 0, 0, k, 1, sc); }, dz = (z) => clamp(0.1 + 0.8 * (z + 100) / 200, 0.06, 0.94);
   if (ice < 0.8) for (const f of Koi.fish) if (f.away <= 0) put(f.x, Pond.H - 3, f.z, dz(f.z) * 0.5, F_KOI, f.cell.ref, 0, clamp(Pond.e(f.x, f.z) * 6) * (1 - ice) * (f.fade ?? 1));
-  const k = 1 - 0.72 * CAM.top; if (ice < 0.6) for (const c of Zoo.ducks) if (c.fix.swim) put(c.px, Pond.H * 2 - c.h, c.pz, 0.5 + dz(c.pz) * 0.45, F_REFL, c.cell.ref, -0.8, clamp(Pond.e(c.x, c.z) * 1.2 + 0.2) * k); b.a1 = I.n;
+  const k = 1 - 0.72 * CAM.top; if (ice < 0.6) for (const c of Zoo.ducks) if (c.fix.swim) put(c.px, Pond.H * 2 - c.h, c.pz, 0.5 + dz(c.pz) * 0.45, F_REFL, c.cell.ref, -0.8, clamp(Pond.e(c.x, c.z) * 1.2 + 0.2) * k); if (ice < 0.6 && Dog && !Dog.sea && Dog.x < 1300) { const e = Pond.e(Dog.x, Dog.z); if (e > -0.25) put(Dog.px, Pond.H * 2 - Dog.h, Dog.pz, 0.5 + dz(Dog.pz) * 0.45, F_REFL, Dog.cell.ref, -0.9, clamp(e * 1.2 + 0.5) * k, 1 / Dog.fk); } b.a1 = I.n;
 }
 /* 影子：陽光下投出動物的輪廓；腳下另有一塊柔和的接觸陰影 */
 function animalShadows() {
   if (!Zoo.ready || !Zoo.on) return; const sun = Weather.env.shI > 0.03;
-  for (const c of Zoo.list) { if (c.hid || c.p <= 0 || (c.fade ?? 1) < 0.5) continue; const perch = c.over || (c.kind === 'squirrel' && c.mode !== 'ground') || (c.pc && c.kind !== 'frog' && c.st !== 'fly'); if (sun && !perch && !(c.kind === 'duck' && c.fix.swim) && c.kind !== 'koi') pushShadow(c.px, c.pz, Math.max(0, c.h), 1024, c.cell.ref, 0, c.dsc / c.size);
+  for (const c of Zoo.list) { if (c.hid || c.p <= 0 || (c.fade ?? 1) < 0.5 || c === Dog && (c.sea || c.mode === 'swim')) continue; const perch = c.over || (c.kind === 'squirrel' && c.mode !== 'ground') || (c.pc && c.kind !== 'frog' && c.st !== 'fly'); if (sun && !perch && !(c.kind === 'duck' && c.fix.swim) && c.kind !== 'koi') pushShadow(c.px, c.pz, Math.max(0, c.h), 1024, c.cell.ref, 0, c.dsc / c.size * (c.fk || 1));
     if (!c.shadow || perch) continue; const h = Math.max(0, c.h), k = 0.95 * clamp(1 - h / 60); if (k <= 0.02) continue; proj(c.px, 0, c.pz); if (PR.p > 0 && PR.x > -30 && PR.x < VIEW.W + 30 && PR.y > -10 && PR.y < VIEW.H + 14) pp(G_CONTACT, PR.x + PAD, PR.y + PAD + 1 - CAM.top, c.shadow * c.size * PR.p * (1 + h * 0.012), 5, CAM.sq, 0, 0, 0, 1, 0, k); }
   const F = Bugs.flock; if (sun && F && F.low) F.b.forEach((_, i) => { const q = Bugs.geese[i]; if (q.on) pushShadow(q.x, q.z, q.h, 1024, q.cell.ref, 0, Math.min(1.7, q.p)); });
   if (sun) for (const q of Bugs.d) if (q.on) pushShadow(q.x, q.z, q.h, 1024, q.cell.ref, 0, 1);

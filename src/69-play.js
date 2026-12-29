@@ -24,7 +24,7 @@ const Play = {
   /* ── 游標底下是什麼 ── */
   pick(mx, my) {
     let b = null, bc = null, bs = 1; const put = (z, k, o) => { if (!b || z > b.z) b = { z, k, o }; };
-    for (const c of Zoo.list) { if (c.hid || c.p < 0.4 || (c.fade ?? 1) < 0.6 || c.kind === 'koi') continue; const r = 8 + CELL[c.kind][4] * c.size * c.p * 0.8, d = Math.hypot(mx - c.sx, (my - c.sy) * 1.05) / r; if (d < bs) { bs = d; bc = c; } }
+    for (const c of Zoo.list) { if (c.hid || c.p < 0.4 || (c.fade ?? 1) < 0.6 || c.kind === 'koi') continue; const r = 8 + CELL[c.kind][4] * c.size * c.p * 0.8, d = Math.hypot(mx - c.sx, (my - c.sy) * 1.05) / r * (c === Dog ? 0.7 : 1); if (d < bs) { bs = d; bc = c; } }
     if (!bc) for (const f of Koi.fish) { if (f.away > 0 || Weather.acc.ice > 0.5) continue; proj(f.x, Pond.H - 3, f.z); const d = Math.hypot(mx - PR.x, (my - PR.y) * 1.6) / (9 + 4 * f.sz * PR.p); if (PR.p > 0 && d < bs) { bs = d; bc = f; } } if (bc) put(bc.z + 7, 'animal', bc);
     const h = Home.hit(mx, my); if (h) put(h.z, 'home', h); for (const p of Conifer.list) if (inReach(p.z) && (!b || p.z > b.z) && onPine(p, mx, my)) put(p.z, 'pine', p);
     for (const a of BANDS) { if (!a.vis || a.i < 3 || a.i > 10) continue; for (const p of a.plants) {
@@ -38,18 +38,19 @@ const Play = {
   floor(mx, my) { const W = groundAt(mx, my, Pond.H); if (W && Pond.e(W[0], W[1]) > 0.05) return { k: 'pond', x: W[0], z: W[1] }; const G = groundAt(mx, my); return !G || G[2] < 0.33 ? { k: 'sky' } : { k: 'ground', x: G[0], z: G[1] }; },
   /* 游標旁邊的小字 */
   label(h) {
-    if (!h) { const f = this.floor(Mouse.sx, Mouse.sy); return f.k === 'pond' ? (Weather.acc.ice > 0.55 ? '' : '餵魚') : ''; } const o = h.o;
-    switch (h.k) { case 'animal': { const r = Life.of(o); return r ? `${Life.call(r)}　${doing(o)}` : ''; } case 'home': return '進屋'; case 'berry': return '採莓果'; case 'bush': return '撥開樹叢'; case 'mush': return '摸摸蘑菇'; case 'flower': return '摘' + (FLOWER_ZH[flowerOf(o)] || '花'); case 'dandelion': return '吹蒲公英'; case 'trunk': case 'pine': return '搖一搖樹'; } return '';
+    if (!h) { const f = this.floor(Mouse.sx, Mouse.sy); return f.k === 'pond' && Weather.acc.ice < 0.55 && Dog ? `叫${Dog.call}去游泳` : ''; } const o = h.o;
+    switch (h.k) { case 'animal': { if (o === Dog) return `${Dog.call}　${Dog.saying()}`; const r = Life.of(o); return r ? `${Life.call(r)}　${doing(o)}` : ''; } case 'home': return '進屋'; case 'berry': return '採莓果'; case 'bush': return '撥開樹叢'; case 'mush': return '摸摸蘑菇'; case 'flower': return '摘' + (FLOWER_ZH[flowerOf(o)] || '花'); case 'dandelion': return '吹蒲公英'; case 'trunk': case 'pine': return '搖一搖樹'; } return '';
   },
 
   /* ── 點一下 ── */
   click() {
     const mx = Mouse.sx, my = Mouse.sy; if (Room.on) return Room.click(mx, my); if (!Prefs.v.met) UI.usedTap(); if (this.who) this.close(); const h = this.pick(mx, my), o = h && h.o;
+    if (Dog && o && !Mouse.shift && h.k !== 'animal' && h.k !== 'home' && o.z > -230) Dog.order(o.x, o.z + 14); // 點花草樹木：狗狗也會跑過去看
     switch (h && h.k) { case 'animal': return this.open(o); case 'home': return this.goHome(); case 'berry': return this.berry(o); case 'bush': return this.part(o); case 'mush': return this.mush(o); case 'flower': return this.flower(o); case 'dandelion': return this.blow(o); case 'trunk': return this.shake(o); case 'pine': return this.fir(o); }
     // 樹冠：搖一搖葉子
     let hit = 0; for (const b of BANDS) { if (!b.vis || b.i < 3 || b.i > 10) continue; for (const p of b.plants) if (p.kind === 'cluster' && p.sy > -900 && p.sk < 2.4 && Math.abs(p.sx - mx) < p.ref.w * 0.42 * p.sk && Math.abs(p.sy - my) < p.ref.h * 0.55 * p.sk) { rustle(p, 0.9); if (++hit < 4) for (let i = 0; i < 2; i++) dropLeaf(p.x + R.range(-0.4, 0.4) * p.W / p.p0, hOf(p.z, p.up - 6), p.z + 2, R.int(0, 3)); } }
-    const f = this.floor(mx, my), far = f.k === 'sky' || f.z < -290; if (hit && (far || hit > 1 || CAM.e > 0.3)) { const a = far ? airAt(mx, my, 0.85) : [f.x, 90, f.z]; snd('rustle', { x: a[0], z: a[2] }, 1); for (const c of Zoo.list) if (c.kind === 'bird' && !c.hid && Math.hypot(c.sx - mx, c.sy - my) < 70) c.fear = 1.2; return; }
-    if (f.k !== 'sky') return Zoo.toss(f.x, f.z); // 撒一把種子和果子，或把麵包屑撒進池裡
+    const f = this.floor(mx, my), far = f.k === 'sky' || f.z < -290; if (hit && (far || hit > 1 || CAM.e > 0.3)) { const a = far ? airAt(mx, my, 0.85) : [f.x, 90, f.z]; snd('rustle', { x: a[0], z: a[2] }, 1); for (const c of Zoo.list) if (c.kind === 'bird' && !c.hid && Math.hypot(c.sx - mx, c.sy - my) < 70) c.fear = 1.2; if (!far && Dog) Dog.order(f.x, f.z); return; }
+    if (f.k !== 'sky') { if (Mouse.shift || !Dog) return Zoo.toss(f.x, f.z); return Dog.order(f.x, f.z); } // 叫狗狗過去；按著 Shift 才是撒一把種子，或把麵包屑撒進池裡
     for (const p of [0.7, 0.9, 1.1, 1.3]) { const [x, , z] = airAt(mx, my, p); World.kicks.push({ x: x - 24, z, r: 70, s: 3, v: -9 }, { x: x + 24, z, r: 70, s: 3, v: 9 }); }
   },
   /* 門打開，走進小屋 */
@@ -83,23 +84,29 @@ const Play = {
   /* 停下來，側著身子朝這邊看 */
   hold(c, max = 40) { c.duty = { k: 'wait', o: { x: c.x + (Math.cos(c.a) >= 0 ? 160 : -160), z: c.z + 110 }, t: 0, max }; c.path = null; c.food = null; },
   open(c) {
-    this.who = c; const el = $('bubble'), box = $('bub-b'), r = Life.of(c), k = c.kind; box.textContent = ''; const add = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => { this.close(true); fn(); }); box.append(b); };
+    if (c === Dog) return this.dog(); this.who = c; const el = $('bubble'), box = $('bub-b'), r = Life.of(c), k = c.kind; box.textContent = ''; const add = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => { this.close(true); fn(); }); box.append(b); };
     if (!c.duty && c.st !== 'flee' && this.still(c)) this.hold(c); c.earV = 9;
     if (['deer', 'stag', 'fox', 'rabbit', 'hedgehog'].includes(k) || (k === 'squirrel' && c.mode === 'ground')) add('摸摸', () => this.pet(c)); if (k === 'squirrel' && c.mode !== 'ground') add('叫牠下來', () => this.down(c)); if (k === 'frog') add('學蛙叫', () => this.greet(c)); if (k === 'owl') add('打招呼', () => this.greet(c)); if (k !== 'frog' && k !== 'owl') add('餵食', () => this.feed(c)); if (r) { add(r.n ? '改名字' : '取名字', () => this.name(c)); add('族譜', () => { this.free(c); Folk.show(r.id); }); }
     el.hidden = false; this.fill(); this.place(); if (this.byKey) box.firstChild?.focus();
   },
+  /* 狗狗的選單 */
+  dog() {
+    const d = Dog, el = $('bubble'), box = $('bub-b'); this.who = d; box.textContent = ''; const add = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => { this.close(true); fn(); }); box.append(b); };
+    d.begin('heed'); add('摸摸', () => d.pet()); add('餵點心', () => d.feed()); add('丟球', () => d.throwBall()); add(d.follow ? '不跟了' : '跟著牠', () => { d.follow = !d.follow; d.begin('idle'); }); add(d.n ? '改名字' : '取名字', () => this.name(d));
+    el.hidden = false; this.fill(); this.place(); if (this.byKey) box.firstChild?.focus();
+  },
   /* 在選單裡直接打名字：打字的時候選單停在原地，動物也多等一會兒 */
   name(c) {
-    const r = Life.of(c), box = $('bub-b'); if (!r || c.dead) return; this.who = c; box.replaceChildren(nick(r, (ok) => { if (!this.naming) return; this.naming = false; if (this.who === c) this.open(c); if (ok) Folk.again(); }, true)); $('bubble').hidden = false; this.fill(); this.place(); this.naming = true; box.querySelector('input').focus({ preventScroll: true });
+    const r = c === Dog ? c : Life.of(c), box = $('bub-b'); if (!r || c.dead) return; this.who = c; box.replaceChildren(nick(r, (ok) => { if (!this.naming) return; this.naming = false; if (this.who === c) this.open(c); if (ok) Folk.again(); }, true)); $('bubble').hidden = false; this.fill(); this.place(); this.naming = true; box.querySelector('input').focus({ preventScroll: true });
   },
   fill() {
-    const c = this.who; if (!c) return; const r = Life.of(c), H = $('bub-h'); if (!r) return; $('bub-n').textContent = `${Life.call(r)} ${r.s === 'f' ? '♀' : '♂'}`; $('bub-s').textContent = `${r.n ? Life.species(r) + '，' : ''}${ageText(Life.age(r))}，${doing(c)}`; H.hidden = false; hearts(H, r.bond);
+    const c = this.who; if (!c) return; const r = Life.of(c), H = $('bub-h'); if (c === Dog) { $('bub-n').textContent = c.call; $('bub-s').textContent = `${c.feel()}，${c.st === 'heed' ? '看著你' : c.saying()}`; H.hidden = false; hearts(H, c.bond); return; } if (!r) return; $('bub-n').textContent = `${Life.call(r)} ${r.s === 'f' ? '♀' : '♂'}`; $('bub-s').textContent = `${r.n ? Life.species(r) + '，' : ''}${ageText(Life.age(r))}，${doing(c)}`; H.hidden = false; hearts(H, r.bond);
   },
-  free(c) { if (c && c.duty && c.duty.k === 'wait') relax(c); },
+  free(c) { if (c === Dog) { if (c.st === 'heed') c.begin('sit'); return; } if (c && c.duty && c.duty.k === 'wait') relax(c); },
   close(keep) { const c = this.who; if (!c) return; this.who = null; this.naming = false; $('bubble').hidden = true; if (!keep) this.free(c); },
   /* 選單跟著對方的頭頂走，不超出畫面 */
   place() {
-    const c = this.who, el = $('bubble'), k = VIEW.S / VIEW.k; if (!c) return; if (c.kind === 'koi' && c.cell && !c.go) proj(c.x, Pond.H + 6, c.z); else { const q = c.cell.P.head, s = c.size; proj(c.x + q[0] * s * 0.5, c.h + q[1] * s + 9, c.z); }
+    const c = this.who, el = $('bubble'), k = VIEW.S / VIEW.k; if (!c) return; if (c.kind === 'koi' && c.cell && !c.go) proj(c.x, Pond.H + 6, c.z); else { const q = c.cell.P.head, s = c.size; if (c === Dog) { const m = petProj(c.x + q[0] * 0.5, c.h + q[1] + 9, c.z); PR.x = m.x; PR.y = m.y; } else proj(c.x + q[0] * s * 0.5, c.h + q[1] * s + 9, c.z); }
     const x = PR.x, y = PR.y, w = el.offsetWidth, h = el.offsetHeight, X = clamp(x * k - w / 2, Math.min(Folk.edge() + 8, innerWidth - w - 8), innerWidth - w - 8); let Y = y * k - h - 10; if (Y < 8) Y = Math.min(innerHeight - h - 90, (y + 46) * k); el.style.transform = `translate(${Math.round(X)}px,${Math.round(Y)}px)`;
   },
   tick(dt) {

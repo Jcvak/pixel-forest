@@ -87,6 +87,12 @@ ramp('foam', '#6d93ab #92b4c4 #b5d0d8 #d3e6e8 #e8f4f3 #f6fcfb #ffffff #ffffff');
 ramp('blood', '#2a0410 #4d0716 #76101c #a11a22 #c42a2a #dc4a3c #ec7257 #f79f80');
 ramp('ink', '#04040a #080812 #0e0e1b #161627 #212135 #323248 #4b4b61 #6e6e82');
 // 眼睛
+ramp('fur', '#4a4a62 #6f7089 #9696ab #bcbbc8 #dbd8dc #f0ece8 #fcf9f4 #ffffff'); // 狗狗的毛：和森林那邊同一組顏色
+ramp('furTan', '#584a50 #80695f #a68c79 #c9b095 #e3cdb0 #f2e2c9 #fbf3e2 #fffdf7');
+ramp('furWet', '#3c4055 #5a6078 #7d8395 #a0a4b0 #bfc0c6 #d9d8d9 #ece9e6 #fbf9f5');
+ramp('earPink', '#5c2f3a #8a4a54 #b86c74 #dc918f #f1b3ab #fad0c6 #fee6de #fff6f2');
+ramp('tongue', '#5e1a2c #8e2f40 #c14c58 #e56f75 #f79290 #fcb4ac #fed3ca #fff0ec');
+ramp('petDark', '#0b0911 #15111a #221c25 #342b31 #494041 #625654 #7f6f6a #a19188');
 ramp('eye', '#030307 #040409 #06060c #08080f #0a0a12 #0c0c15 #0e0e18 #11111c');
 ramp('eyeShine', '#e6eef8 #edf3fa #f3f7fc #f8fafd #fbfcfe #fdfeff #ffffff #ffffff');
 ramp('eyeGold', '#5c3c0c #8a5e12 #b8841c #e0ab2c #f8cb48 #ffe272 #fff0a6 #fffad6');

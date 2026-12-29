@@ -86,7 +86,7 @@ const Sound = ((() => {
     /* 離得多近：0 完全聽不到，過一會兒就把整組聲音拔掉省電 */
     near(k, dt) { if (Math.abs(k - nearK) > 0.003 || (k === 0) !== (nearK === 0)) { nearK = k; if (ready) master.gain.setTargetAtTime(lev(), now(), 0.12); } if (!ready) return; if (k > 0) { cut = 0; if (far) { far = false; master.connect(ac.destination); } } else if (!far && (cut += dt) > 1.6) { far = true; master.disconnect(); } }, get far() { return far; }, setMix(k, v) { MIX[k] = v; if (ready) mix[k].gain.setTargetAtTime(v, now(), 0.08); },
     tap(n) { master.connect(n); }, suspend() { if (ready) ac.suspend(); }, resume() { if (ready) ac.resume(); },
-    at(name, x, y, z, k = 1) { if (!ready || muted || ac.state !== 'running') return; const s = S[name]; if (!s || !gate(name, s[3])) return; const o = spot(x, y, z, s[0] * clamp(k, 0, 1.4), s[1], s[2]); if (o) s[4](o, now() + 0.01, clamp(k, 0.2, 1.2)); },
+    at(name, x, y, z, k = 1) { if (!ready || muted || ac.state !== 'running') return; const s = S[name] || Land.vox[name]; if (!s || !gate(name, s[3])) return; const o = spot(x, y, z, s[0] * clamp(k, 0, 1.4), s[1], s[2]); if (o) s[4](o, now() + 0.01, clamp(k, 0.2, 1.2), tone, grain); },
     /* 切換天氣時的一聲輕響 */
     chime(kind = 0) { if (!ready || muted || far) return; const o = G(0.045, mix.animal), t = now(), sc = [[0, 4, 7, 11], [0, 3, 7, 10], [0, 2, 7, 9]][kind % 3]; o.connect(G(0.9, revIn)); sc.forEach((n, i) => { const f = 392 * Math.pow(2, n / 12); tone(o, t + i * 0.12, 2, [[0, f], [2, f]], [[0, 0.001], [0.01, 0.5], [0.4, 0.14], [2, 0.001]]); tone(o, t + i * 0.12, 0.4, [[0, f * 4], [0.4, f * 3.98]], [[0, 0.001], [0.003, 0.08], [0.4, 0.001]]); }); setTimeout(() => o.disconnect(), 4000); },
   };

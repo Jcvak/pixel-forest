@@ -87,10 +87,10 @@ function* buildTerrain() {
   S.P = P; S.G = D; S.K = K; S.T = I; S.nt = nt; const vao = gl.createVertexArray(); gl.bindVertexArray(vao); attr(vbo(D), 7, [[0, 3, 0], [1, 3, 3], [2, 1, 6]]); attr(vbo(K), 1, [[3, 1, 0]]); ibo(I); gl.bindVertexArray(null); S.vao = vao; yield 1;
 }
 /* 只畫 y1..y0 之間的地形 */
-function drawTerrain(y0, y1) { const f = (y) => Sea.bins[clamp(Math.floor((40 - y) / 10), 0, 79)], a = y0 >= 40 ? 0 : f(y0 + 20), b = y1 <= -720 ? Sea.nt : f(y1 - 20); if (b <= a) return; useP('terrain'); gl.bindVertexArray(Sea.vao); gl.drawElements(gl.TRIANGLES, (b - a) * 3, gl.UNSIGNED_INT, a * 12); }
+function drawTerrain(y0, y1) { const f = (y) => Sea.bins[clamp(Math.floor((40 - y) / 10), 0, 79)], a = y0 >= 40 ? 0 : f(y0 + 20), b = y1 <= -720 ? Sea.nt : f(y1 - 20); if (b <= a) return; useP('terrain', { uPet: Pet.at }); gl.bindVertexArray(Sea.vao); gl.drawElements(gl.TRIANGLES, (b - a) * 3, gl.UNSIGNED_INT, a * 12); }
 
 const VS_TERRAIN = `layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in float aA;layout(location=3) in float aK;out vec3 vP,vN;out float vA,vK;void main(){vP=aP;vN=aN;vA=aA;vK=aK;gl_Position=uVP*vec4(aP,1.);}`;
-const FS_TERRAIN = `in vec3 vP,vN;in float vA,vK;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;${GLSL}${GLSL_LIT}
+const FS_TERRAIN = `in vec3 vP,vN;in float vA,vK;uniform vec4 uPet;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;${GLSL}${GLSL_LIT}
 /* 石塊：x 是離裂縫多遠，y 是這塊石頭的亂數，z 是在石塊裡的上下位置 */
 vec3 blocks(vec2 p){vec2 i=floor(p),f=p-i,id=i;float a=9.,b=9.,ry=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),d=g+hash2(i+g)*.8+.1-f;float l=dot(d,d);if(l<a){b=a;a=l;ry=d.y;id=i+g;}else b=min(b,l);}return vec3(sqrt(b)-sqrt(a),hash(id+3.),ry);}
 void main(){
@@ -114,6 +114,7 @@ void main(){
   float g1=nz(tp*.42+11.+vec2(1.6,1.6)).b-big,g2=nz(tp*1.15+70.+vec2(1.5,1.5)).b-mid;N=normalize(N+(an.y>.66?vec3(g1+g2,0.,g1+g2):vec3(g1+g2,g1+g2,0.))*(soft?.35:1.7));
   if(y<-8.&&!soft)k=mix(k,.78,.30); // 水下的石頭壓低反差，讓魚跳出來
   gDit=soft?.35:y<-6.?mix(.42,.22,uGl.w):.8;
+  k*=1.-uPet.w*smoothstep(1.,.25,length((P.xz-uPet.xy)*vec2(1.,1.5))/uPet.z); // 狗狗腳下的接觸陰影
   vec3 c=lit(N,P,m,max(k,.1),0.,vA,gl_FragCoord.xy);
   // 藍眼淚：浪舔過的沙灘留下一點一點的藍光
   float e=0.;if(uWatQ.z>.05&&y>-3.&&y<3.5&&fine>.80){float g=uWatQ.z*smoothstep(3.5,.5,y-uWet.w)*step(.5,fract(fine*37.+uT.x*.13));c+=vec3(.05,.55,.95)*g;e=g*.8;}

@@ -1,7 +1,7 @@
 /* ───────── WebGL2 基礎設施 ─────────
    畫面先畫在低解析度的緩衝區（一格就是一個大像素），最後才放大。每一格都存三樣東西：顏色、附加資訊（物件編號、輪廓、自發光）、深度 */
 let gl = null;
-const GLX = { progs: {}, half: true, uni: { uPal: 0, uNoise: 1, uHgt: 2, uShadow: 3, uBones: 4, uSkin: 5, uRip: 6, uA: 8, uB: 9, uC: 10, uD: 11, uE: 12, uF: 13, uG: 14, uCloudT: 7, uFi: 11, uFx: 12, uFb: 13 } };
+const GLX = { progs: {}, half: true, uni: { uPal: 0, uNoise: 1, uHgt: 2, uShadow: 3, uBones: 4, uSkin: 5, uRip: 6, uA: 8, uB: 9, uC: 10, uD: 11, uE: 12, uF: 13, uG: 14, uCloudT: 7, uFi: 11, uFx: 12, uFb: 13, uPi: 14, uP: 15, uPm: 15 } };
 
 /* ── 共用參數：一塊 UBO，全部的著色器都看得到 ── */
 const FRAME = { f: [['uVP', 'm'], ['uShM', 'm'], ['uCam'], ['uBas'], ['uRes'], ['uPass'], ['uGl'], ['uT'], ['uSun'], ['uSunC'], ['uSunW'], ['uAmb'], ['uWat', 6], ['uWatP'], ['uWatQ'], ['uSw', 6], ['uSea'], ['uSky', 4], ['uSunP'], ['uSunK'], ['uSkyP'], ['uCl0'], ['uCl1'], ['uHaz'], ['uShP'], ['uWet'], ['uSnw'], ['uFocus'], ['uPL', 8], ['uPC', 8]], o: {}, d: null, buf: null, glsl: '' };

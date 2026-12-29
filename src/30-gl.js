@@ -46,12 +46,12 @@ function makeRT(w, h, o = {}) {
   for (let i = 0; i < n; i++) tex.push(o.hdr && GLX.half ? makeTex(w, h, { linear: true, ifmt: gl.RGBA16F, type: gl.HALF_FLOAT }) : makeTex(w, h, { linear: true }));
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   tex.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t.t, 0));
-  let rb = null;
-  if (o.depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+  let z = null; // 深度存成貼圖，補畫狗狗的眼睛時要讀
+  if (o.depth) { z = makeTex(w, h, { ifmt: gl.DEPTH_COMPONENT16, fmt: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_SHORT }); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, z.t, 0); }
   gl.drawBuffers(tex.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
-  return { fb, tex, t: tex[0], w, h, rb };
+  return { fb, tex, t: tex[0], w, h, z };
 }
-function freeRT(r) { if (!r) return; r.tex.forEach((t) => gl.deleteTexture(t.t)); if (r.rb) gl.deleteRenderbuffer(r.rb); gl.deleteFramebuffer(r.fb); }
+function freeRT(r) { if (!r) return; r.tex.forEach((t) => gl.deleteTexture(t.t)); if (r.z) gl.deleteTexture(r.z.t); gl.deleteFramebuffer(r.fb); }
 function bindRT(r) { gl.bindFramebuffer(gl.FRAMEBUFFER, r ? r.fb : null); if (r) gl.viewport(0, 0, r.w, r.h); else gl.viewport(0, 0, gl.canvas.width, gl.canvas.height); }
 function bindT(unit, tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex ? tex.t ?? tex : null); return unit; }
 
@@ -84,20 +84,43 @@ uniform sampler2D uSea;uniform vec4 uSo;uniform float uSf;
 vec4 seaAt(vec2 a){return texelFetch(uSea,ivec2(clamp(vec2(floor(a.x+uSo.x),floor(uSo.y-a.y)),vec2(0.),uSo.zw-1.)),0);}
 float seaP(vec2 a){return uSf/max(seaAt(a).a,1.);}
 `;
+/* 平滑的圓：狗狗的眼睛和鼻子（src/81-round.js）。uRd 是中心、半徑、形狀（0 眼睛、1 鼻子、3 閉眼），
+   uRe 是左右壓扁多少、邊緣多柔、看得見的深度範圍；uRh 亮光的顏色，uRf 霧 */
+const GLSL_ROUND = `
+uniform vec4 uRd[3],uRe[3],uRf;uniform vec3 uRh;
+float rdArc(vec2 p,float R,float a){p.x=abs(p.x);vec2 s=vec2(sin(a),cos(a));return s.y*p.x>s.x*p.y?length(p-s*R):abs(length(p)-R);}
+float rdCov(float d,float s){return 1.-smoothstep(-s,s,d);}
+vec4 rdDot(int i,vec2 d,float z){
+  float r=uRd[i].z,k=uRd[i].w,w=uRe[i].x,s=uRe[i].y;if(r<=0.||z<uRe[i].z||z>uRe[i].w||max(abs(d.x),abs(d.y))>r*1.6+s)return vec4(0.);
+  vec2 p=vec2(d.x/w,d.y);float lum=dot(uRh,vec3(.3,.6,.1)),a;vec3 c;
+  if(k>1.5){a=rdCov(rdArc(vec2(p.x,p.y+r*1.35),r*1.6,.6)-r*.17,s);c=vec3(.09,.07,.09);}
+  else if(k>.5){a=rdCov(length(p)-r,s);c=vec3(.05,.045,.06)*(1.-.35*p.y/r);c=mix(c,uRh*.62,rdCov(length((p-vec2(-.12,-.42)*r)*vec2(1.,1.7))-r*.34,s+r*.16)*.75);}
+  else{a=rdCov(length(p)-r,s);c=mix(vec3(.045,.032,.04),vec3(.24,.14,.09),smoothstep(.1,1.,p.y/r)*smoothstep(1.15,.7,length(p)/r)*.8);
+    c*=.3+.7*lum;c=mix(c,uRh,rdCov(length(p-vec2(-.3,-.36)*r)-r*.31,s));c=mix(c,uRh,rdCov(length(p-vec2(.36,.36)*r)-r*.13,s)*.45);}
+  return vec4(mix(c,uRf.rgb,uRf.a),a);}
+/* 海那一側：q 是由左下角算起的像素座標 */
+vec3 roundAt(vec2 q,vec3 c,float z){if(uRd[0].z<=0.)return c;for(int i=0;i<3;i++){vec4 k=rdDot(i,vec2(q.x-uRd[i].x,uRd[i].y-q.y),z);c=mix(c,k.rgb,k.a);}return c;}
+`;
+const FS_ROUND = `out vec4 o;uniform sampler2D uZ;uniform vec2 uOff;uniform float uScale,uPadd;${GLSL_ROUND}
+void main(){vec2 a=(gl_FragCoord.xy+uOff)/uScale+uPadd;float z=texelFetch(uZ,ivec2(a),0).r;o=vec4(0.);for(int i=0;i<3;i++){vec4 k=rdDot(i,a-uRd[i].xy,z);o=vec4(k.rgb*k.a+o.rgb*(1.-k.a),k.a+o.a*(1.-k.a));}if(o.a<=0.)discard;}`;
 /* 海裡的小型生物另外用更細的格子畫（在 src/sea/80-render.js），放大到螢幕時才疊上來。
    uFi 是畫好的小生物：a 是離鏡頭多遠，正的在水裡、負的在空中、0 是沒有。uFx 是海面的折射位移、透得過去多少、是不是在水裡看。uFb 是牠們後面的水 */
 const GLSL_FINE = `
-uniform sampler2D uFi,uFx,uFb;uniform float uFk;
+uniform sampler2D uFi,uFx,uFb,uPi,uPm;uniform float uFk,uPk,uPc;uniform vec4 uPo;
+/* uPi、uPk 是狗狗，格子大小和小魚不同；疊在一起時只取離鏡頭近的那一個。uPo 是那張小畫面放在哪裡、多大；毛茸茸的狗狗邊緣是半透明的，uPm 的第四格是蓋住多少（uPc 大於 0 才有） */
+vec4 petAt(vec2 q,out float k){ivec2 t=ivec2(q*uPk)-ivec2(uPo.xy);k=1.;if(any(lessThan(t,ivec2(0)))||any(greaterThanEqual(t,ivec2(uPo.zw))))return vec4(0.);vec4 v=texelFetch(uPi,t,0);if(uPc>.5&&v.a!=0.)k=clamp(texelFetch(uPm,t,0).a,0.,1.);return v;}
 vec3 fineAt(vec2 q,vec3 c){
-  if(uFk<1.)return c;ivec2 p=ivec2(q);vec4 x=texelFetch(uFx,p,0),s;
-  if(x.w<.5){s=texelFetch(uFi,ivec2(q*uFk),0);if(s.a<0.)return s.rgb;} // 空中的：直接蓋上去
-  if(x.z==0.)return c;
-  if(x.w<.5){vec2 g=q-.5,f=fract(g);ivec2 i=ivec2(g);x.xy=mix(mix(texelFetch(uFx,i,0).xy,texelFetch(uFx,i+ivec2(1,0),0).xy,f.x),mix(texelFetch(uFx,i+ivec2(0,1),0).xy,texelFetch(uFx,i+ivec2(1,1),0).xy,f.x),f.y);} // 隔著海面看：跟著水波一起晃，位移要平順，小魚才不會被切成一塊一塊
-  s=texelFetch(uFi,ivec2((q+x.xy)*uFk),0);if(s.a<=0.)return c;if(x.z<0.)return s.rgb;
-  return max(c+x.z*(s.rgb-texelFetch(uFb,p+ivec2(floor(x.xy+.5)),0).rgb),0.);}
+  bool F=uFk>=1.,D=uPk>=1.;if(!F&&!D)return c;float k0=1.,k=1.,kd=1.;ivec2 p=ivec2(q);vec4 x=texelFetch(uFx,p,0),f=vec4(0.),d=f,d0=f;
+  if(x.w<.5){if(F)f=texelFetch(uFi,ivec2(q*uFk),0);if(D)d0=petAt(q,k0);if(f.a<0.||d0.a<0.){if(f.a<0.)c=f.rgb;return d0.a<0.&&(f.a>=0.||d0.a>f.a)?mix(c,d0.rgb,k0):c;}} // 空中的：直接蓋上去
+  if(x.z==0.)return c;ivec2 w=p+ivec2(floor(x.xy+.5)); // w：合成那一步在這一格看到的是哪一格的水
+  if(x.w<.5){vec2 g=q-.5,e=fract(g);ivec2 i=ivec2(g);x.xy=mix(mix(texelFetch(uFx,i,0).xy,texelFetch(uFx,i+ivec2(1,0),0).xy,e.x),mix(texelFetch(uFx,i+ivec2(0,1),0).xy,texelFetch(uFx,i+ivec2(1,1),0).xy,e.x),e.y);} // 隔著海面看：跟著水波一起晃，位移要平順，小魚才不會被切成一塊一塊
+  // 狗狗體型大又貼著水面，波紋只晃一點點，腿才不會被拉成方塊
+  vec2 r=q+x.xy;f=F?texelFetch(uFi,ivec2(r*uFk),0):vec4(0.);if(D){d=petAt(q+x.xy*.35,kd);if(d.a<0.){d=d0;kd=k0;}} // 折射看到了水面上的身體：改看正下方的那一格，水線才不會裂開
+  if(d.a>0.)k=kd;if(f.a>0.&&(d.a<=0.||f.a<d.a)){d=f;k=1.;}if(d.a<=0.)return c;if(x.z<0.)return mix(c,d.rgb,k);
+  return max(c+x.z*k*(d.rgb-texelFetch(uFb,w,0).rgb),0.);}
 `;
-const FS_SEED = `out vec4 o;uniform sampler2D uSky;uniform float uScale,uO,uK,uPad;${GLSL_SEA}${GLSL_FINE}
-void main(){vec2 a=gl_FragCoord.xy/uScale-uO;vec4 s=seaAt(a);s.rgb=fineAt(vec2(a.x+uSo.x,uSo.y-a.y),s.rgb);float k=step(5500.,s.a);o=vec4(mix(s.rgb,texelFetch(uSky,ivec2(floor(a+uPad)),0).rgb,k*uK),k);}`;
+const FS_SEED = `out vec4 o;uniform sampler2D uSky;uniform float uScale,uO,uK,uPad;${GLSL_SEA}${GLSL_FINE}${GLSL_ROUND}
+void main(){vec2 a=gl_FragCoord.xy/uScale-uO;vec4 s=seaAt(a);vec2 q=vec2(a.x+uSo.x,uSo.y-a.y);s.rgb=roundAt(q,fineAt(q,s.rgb),s.a);float k=step(5500.,s.a);o=vec4(mix(s.rgb,texelFetch(uSky,ivec2(floor(a+uPad)),0).rgb,k*uK),k);}`;
 
 /* 光照：法線 × 太陽方向 → 調色盤階數。所有場景像素共用 */
 const GLSL_LIGHT = GLSL_CAM + `
@@ -105,11 +128,11 @@ uniform sampler2D uRamp,uNoise,uGobo,uLight;
 uniform vec3 uL,uSunTint,uAmbTint,uFogCol,uGlowCol;
 uniform float uSunI,uAmbI,uRim,uDapple,uSnow,uWet,uTime,uLayerExp,uCloudSh,uFlash,uGlowMat,uTop;
 uniform vec2 uSunPx,uRTs,uGoboT;
-const int M_SNOW=${M.snow},M_GLOW=${M.glow},M_FALL=${M.fall},M_MOSS=${M.moss},M_GOLD=${M.eyeGold},M_LAMP=${M.lamp},M_FIRE=${M.fire};
+const int M_SNOW=${M.snow},M_GLOW=${M.glow},M_FALL=${M.fall},M_MOSS=${M.moss},M_GOLD=${M.eyeGold},M_LAMP=${M.lamp},M_FIRE=${M.fire},M_FUR=${M.fur};
 uniform float uLamp;
 vec3 rampC(int m,float lv){return texelFetch(uRamp,ivec2(int(clamp(lv,0.,7.)),m),0).rgb;}
 /* 燈火：不受日照影響，亮度由天色決定 */
-vec3 lampGlow(int m,vec3 c,float ao,inout float em){if(m>=M_LAMP){float k=m==M_LAMP?uLamp:1.;c=mix(c,rampC(m,floor(clamp(ao*6.6,0.,7.)+.5)),k);em=max(em,k*smoothstep(.3,.8,ao)*(m>M_FIRE?.3:1.));}return c;}
+vec3 lampGlow(int m,vec3 c,float ao,inout float em){if(m>=M_LAMP&&m<M_FUR){float k=m==M_LAMP?uLamp:1.;c=mix(c,rampC(m,floor(clamp(ao*6.6,0.,7.)+.5)),k);em=max(em,k*smoothstep(.3,.8,ao)*(m>M_FIRE?.3:1.));}return c;}
 float nz(vec2 p){p=p*256.+.5;vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture(uNoise,(i+f-.5)/256.).b;} // 放大很多倍時仍然圓滑的雜訊
 float nw(vec2 w){w+=(vec2(nz(w.yx*1.7/256.+.13),nz(w*1.9/256.+.71))-.5)*52.;return nz(mat2(.82,.57,-.57,.82)*w/256.);} // 大片不規則的斑塊：先扭曲再旋轉，邊緣不會沿著格線
 float cloudShadow(vec2 w){vec2 q=w*vec2(.55,.42)+uGoboT*9.;float n=nz(mat2(.80,.60,-.60,.80)*q/1024.)*.68+nz(mat2(.45,-.89,.89,.45)*q*2.3/1024.+.37)*.32;return mix(1.,smoothstep(.39,.59,n),uCloudSh);}
@@ -131,9 +154,13 @@ vec3 shade(int m,vec3 N,float ao,float trans,float sunVis,float bright,vec2 tc,v
   float lum=(amb+sun*mix(.7,1.,ao)+pli*.8*ao)*uLayerExp;
   lum=1.16*lum/(1.+.42*lum); // 亮部壓縮，強光下仍保留層次
   float lv=lum*7.4+bright+(bayer(ivec2(tc))-.5)*.44;
+  if(m>=M_FUR&&m<=M_FUR+3){ // 狗狗的白毛：明暗主要跟著身體的起伏走，太陽下才不會白成一片
+    float S=uSunI*sunVis,k=uAmbI/(uAmbI+S+1e-3),f=ao*mix(diff*(.45+.55*diff),mix(.16,.98,pow(.5-.5*N.y,1.15)),.25+.6*k);
+    lv=1.9+6.2*f*clamp(.5+.62*(uAmbI+S)*uLayerExp,.62,1.08)+rim*1.4*S+pli*1.2*ao+(bayer(ivec2(tc))-.5)*.3;lv=min(lv,6.9);}
   lit=clamp(sun/(sun+amb+1e-3),0.,1.);
   vec3 base=rampC(m,floor(lv+.5));
   vec3 tint=mix(uAmbTint,uSunTint,smoothstep(.12,.72,lit));
+  if(m>=M_FUR&&m<=M_FUR+3){float g=max(tint.r,max(tint.g,tint.b))*.62+dot(tint,vec3(.15));tint=mix(tint,vec3(1.02,1.,.97)*g,.6);pl*=.32;} // 白毛不跟著環境色變藍變紫，只帶一點
   vec3 c=base*tint+base*pl*1.5+base*uFlash*vec3(.75,.85,1.)*(.55-.45*N.y);
   return c;}
 `;
@@ -168,7 +195,7 @@ ivec2 texel(vec2 s){float x=((vF&1)==1)?vA.x-1.-s.x:vA.x+s.x;float y=((vF&64)==6
 const FS_SPRITE = `
 in vec2 vP;flat in vec4 vR,vA,vM,vE;flat in int vF;flat in vec2 vG;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
-uniform sampler2D uA,uB,uShadow;uniform vec2 uFlutT,uShO;uniform float uShadowI;
+uniform sampler2D uA,uB,uShadow;uniform vec2 uFlutT,uShO;uniform float uShadowI,uFk; // uFk：這一層的格子比大格子密幾倍
 ${GLSL_COMMON}${GLSL_LIGHT}${GLSL_BEND}
 void main(){
   float bk;vec2 p=floor(vP);
@@ -190,7 +217,7 @@ void main(){
   if(cu!=0.){N.x=cu*.88+N.x*(1.-abs(cu)*.7);N.xy*=min(1.,.97/max(length(N.xy),.01));ao*=1.-pow(abs(cu),5.)*.35;}
   if(inner){m=${M.bark};ao=.50+.16*hash(vec2(tc.x,tc.y>>1));N.xy=vec2(-cu*.6,.1);}
   if((vF&1)==1)N.x=-N.x;
-  vec2 fc=gl_FragCoord.xy;
+  vec2 fc=gl_FragCoord.xy/uFk;
   // 積雪：從最朝上的像素開始逐漸覆蓋；從上方看下去，看得到的雪更多
   float sn=A.b+uTop*.26*smoothstep(.12,.5,A.b);bool snowy=false;
   if(uSnow>.003&&(vF&32)==0&&sn>1.02-uSnow*1.02+(id-.5)*.22*(1.-uSnow)){snowy=true;m=M_SNOW;N.xy=N.xy*.55+vec2(0.,-.35);ao=max(ao,.72);B.b*=.3;
@@ -553,13 +580,22 @@ in vec2 uv;out vec4 o;uniform sampler2D uT,uB;uniform vec2 uRTs,uOff;uniform flo
 #ifdef MIX
 ${GLSL_SEA}uniform float uO,uCut;
 #endif
+#ifdef PET
+uniform sampler2D uLz,uPz;uniform float uFk; // 狗狗的細格子層：uFk 是比大格子密幾倍，兩張深度比一比，前面的草葉照樣擋得住
+#endif
 vec4 bic(sampler2D t,vec2 p){vec2 i=floor(p-.5),f=p-.5-i;vec2 f2=f*f,f3=f2*f;vec2 w0=(1.-3.*f+3.*f2-f3)/6.,w1=(4.-6.*f2+3.*f3)/6.,w2=(1.+3.*f+3.*f2-3.*f3)/6.,w3=f3/6.;vec2 g0=w0+w1,g1=w2+w3;vec2 h0=(i-.5+w1/g0)+.0,h1=(i+1.5+w3/g1);h0+=.0;vec2 s=1./uRTs;h0=(h0+.0)*s;h1=(h1)*s;
  return g0.y*(g0.x*texture(t,vec2(h0.x,h0.y))+g1.x*texture(t,vec2(h1.x,h0.y)))+g1.y*(g0.x*texture(t,vec2(h0.x,h1.y))+g1.x*texture(t,vec2(h1.x,h1.y)));}
 void main(){vec2 a=(gl_FragCoord.xy+uOff)/uScale+uPadd;vec4 c=vec4(0.);
   #ifdef MIX
   if(seaP(gl_FragCoord.xy/uScale-uO)>uCut)discard; // 海邊的東西離鏡頭比較近，就擋在前面
   #endif
-  if(uMix<.999)c=texelFetch(uT,ivec2(a),0);if(uMix>.001)c=mix(c,bic(uB,a),uMix);
+  
+  #ifdef PET
+  ivec2 q=ivec2(a*uFk);if(texelFetch(uLz,ivec2(a),0).r<texelFetch(uPz,q,0).r)discard;if(uMix<.999)c=texelFetch(uT,q,0);
+  #else
+  if(uMix<.999)c=texelFetch(uT,ivec2(a),0);
+  #endif
+  if(uMix>.001)c=mix(c,bic(uB,a),uMix);
   o=c*uAlpha;}`;
 
 /* 霧幕 */
@@ -616,7 +652,7 @@ function initGL(canvas) {
   gl.getExtension('OES_texture_float_linear');
   compileProg('sprite', VS_SPRITE, FS_SPRITE);
   compileProg('shadow', VS_SHADOW, FS_SHADOW); compileProg('part', VS_PART, FS_PART); compileProg('mesh', VS_MESH, FS_MESH); compileProg('mshadow', VS_MSHADOW, FS_MSHADOW); compileProg('tree', VS_TREE, FS_TREE); compileProg('tshadow', VS_TSHADOW, FS_TSHADOW); compileProg('room', VS_ROOM, FS_ROOM);
-  for (const [n, f] of [['ground', FS_GROUND], ['water', FS_WATER], ['sky', FS_SKY], ['blur', FS_BLUR], ['gblur', FS_GBLUR], ['comp', FS_COMP], ['fog', FS_FOG], ['shaft', FS_SHAFT], ['bow', FS_BOW], ['bright', FS_BRIGHT], ['gauss', FS_GAUSS], ['raymask', FS_RAYMASK], ['radial', FS_RADIAL], ['copy', FS_COPY], ['final', FS_FINAL], ['seed', FS_SEED], ['groundM', '#define MIX\n' + FS_GROUND], ['gblurM', '#define MIX\n' + FS_GBLUR], ['compM', '#define MIX\n' + FS_COMP]]) compileProg(n, VS_FULL, f);
+  for (const [n, f] of [['ground', FS_GROUND], ['water', FS_WATER], ['sky', FS_SKY], ['blur', FS_BLUR], ['gblur', FS_GBLUR], ['comp', FS_COMP], ['fog', FS_FOG], ['shaft', FS_SHAFT], ['bow', FS_BOW], ['bright', FS_BRIGHT], ['gauss', FS_GAUSS], ['raymask', FS_RAYMASK], ['radial', FS_RADIAL], ['copy', FS_COPY], ['final', FS_FINAL], ['seed', FS_SEED], ['round', FS_ROUND], ['groundM', '#define MIX\n' + FS_GROUND], ['gblurM', '#define MIX\n' + FS_GBLUR], ['compM', '#define MIX\n' + FS_COMP], ['compP', '#define PET\n' + FS_COMP], ['compMP', '#define MIX\n#define PET\n' + FS_COMP]]) compileProg(n, VS_FULL, f);
   // 實例化用的頂點陣列
   const quadBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   const mkInst = (attrs, cap) => {

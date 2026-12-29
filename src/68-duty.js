@@ -27,6 +27,7 @@ function Duty(c, dt) {
     const w = Math.sin(d.t * 5.2); c.sleep = d.t > 0.5; if (c.kind === 'deer' || c.kind === 'stag') { g.graze = 0.22 + w * 0.03; g.look = -0.4; c.tailV += Math.sin(d.t * 15) * 40 * dt; } else if (c.kind === 'fox') { g.sit = 1; g.look = 0.7; c.tailV += Math.sin(d.t * 11) * 90 * dt; } else if (c.kind === 'rabbit') g.graze = 0.4 + w * 0.04; else if (c.kind === 'squirrel') { g.look = 0.6; c.tailV += Math.sin(d.t * 9) * 60 * dt; } else if (c.kind === 'hedgehog') g.graze = 0.35; else if (c.kind === 'bird') g.puff = 0.8;
   } else if (d.k === 'nuzzle') { const w = Math.sin(d.t * 3); c.sleep = w > 0.2; if (c.kind === 'deer' || c.kind === 'stag') { g.graze = 0.1; g.yaw = w * 0.5; } else if (c.kind === 'rabbit') g.up = d.t % 2.4 < 1 ? 0.8 : 0; else if (c.kind === 'fox') g.sit = 1; else g.look = w; }
   else if (d.k === 'die') return Life.fadeAway(c, d, dt);
+  else if (d.k === 'dog' && d.pose) d.pose(g, d.t);
   if (d.tick) d.tick(dt); return true;
 }
 /* 事情結束，回到原本的作息 */

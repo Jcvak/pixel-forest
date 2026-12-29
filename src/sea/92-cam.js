@@ -86,7 +86,7 @@ const Mouse = {
   },
   /* 看得到、能點的東西 */
   look() {
-    const sx = this.sx, sy = this.sy, f = Life.pick(sx, sy), v = Villa.probe(sx, sy); if (v && !(f && f.y > 0 && !Villa.on)) return v; if (f) return { f }; const at = (x, y, z, r) => { const p = proj(x, y, z); return p.p > 0 && hyp(p.x - sx, p.y - sy) < r * p.p + 3; };
+    const sx = this.sx, sy = this.sy; if (!Villa.on && Land.pet.hit(sx, sy)) return Land.pet.tag(); const f = Life.pick(sx, sy), v = Villa.probe(sx, sy); if (v && !(f && f.y > 0 && !Villa.on)) return v; if (f) return { f }; const at = (x, y, z, r) => { const p = proj(x, y, z); return p.p > 0 && hyp(p.x - sx, p.y - sy) < r * p.p + 3; };
     if (CAM.dep < 40) { for (const p of Palms) { const c = Models['palm' + p.i].crownAt; if (at(p.x + c[0], p.y + c[1], p.z + c[2], 15) || at(p.x + c[0] * 0.5, p.y + c[1] * 0.55, p.z, 7)) return { palm: p, thing: '椰子樹', say: '點一下搖搖看', x: p.x + c[0], y: p.y + c[1], z: p.z + c[2], up: 16 }; } if (at(Buoy.x, 14, Buoy.z, 15)) return { buoy: true, thing: '浮標', say: '點一下會響', x: Buoy.x, y: 14, z: Buoy.z, up: 18 }; }
     if (Math.abs(CAM.y - Marks.chest[1]) < 170 && at(Chest.x, Marks.chest[1] + 5, Chest.z, 13)) return { chest: true, thing: '寶箱', say: '點一下打開', x: Chest.x, y: Marks.chest[1] + 5, z: Chest.z, up: 14 }; return null;
   },
@@ -96,9 +96,9 @@ const Mouse = {
     else if (w.t === 'water') { if (this.v > 300) { Poke.at(w.x, w.y, w.z); if (R() < dt * 14) Fx.bubbles(w.x, w.y, w.z, 1, 3, 0.7); } }
   },
   click() {
-    const h = this.look(); if (h && h.villa) return Villa.tap(h.villa); if (h && h.f) { const f = h.f; if (f.k === 'puffer') { f.puffT = Math.max(f.puffT || 0, R.range(5, 7)); Sound.at('puff', f.x, f.y, f.z, 0.9); } else if (f.k === 'crab' || f.k === 'hermit') f.hide = 2; else if (f.k === 'sandpiper') flockUp(); else if (f.st === 'perch') takeoff(f); Cam.chase(f); return; }
+    const h = this.look(); if (h && h.pet) return Land.pet.click(); if (Land.pet.busy()) Land.pet.close(); if (h && h.villa) return Villa.tap(h.villa); if (h && h.f) { const f = h.f; if (f.k === 'puffer') { f.puffT = Math.max(f.puffT || 0, R.range(5, 7)); Sound.at('puff', f.x, f.y, f.z, 0.9); } else if (f.k === 'crab' || f.k === 'hermit') f.hide = 2; else if (f.k === 'sandpiper') flockUp(); else if (f.st === 'perch') takeoff(f); Cam.chase(f); return; }
     if (h && h.palm) return Coco.drop(h.palm); if (h && h.buoy) { Buoy.hit = 1; Sound.at('bell', Buoy.x, 14, Buoy.z, 1); return; } if (h && h.chest) { Chest.t = 2.2; return; }
-    const had = Cam.follow; Cam.release(); if (had && !had.dead) return; const w = this.world(); if (w.t === 'sky' || w.t === 'rock') return; const n = R.int(6, 9);
+    const had = Cam.follow; Cam.release(); if (had && !had.dead) return; const w = this.world(); if (w.t === 'sky' || w.t === 'rock') return; if (!this.shift && !Villa.on && Land.pet.send(this.sx, this.sy)) return; const n = R.int(6, 9); // 沙灘、海面、棧橋：叫狗狗過去；水裡（或按著 Shift）才撒飼料
     if (w.t === 'surface') { for (let i = 0; i < n; i++) { const x = w.x + R.range(-9, 9), z = w.z + R.range(-6, 6); later(i * 0.05, () => { Ripple.add(x, z, 5, -0.5); Food.add(x, -1.5, z, 'feed', R.range(1, 1.8)); }); } Sound.at('drop', w.x, 1, w.z, 0.9); }
     else if (w.t === 'land') for (let i = 0; i < n; i++) { const x = w.x + R.range(-6, 6), z = w.z + R.range(-4, 4); Food.add(x, Sea.top(x, z) + 1, z, 'feed', 1.2); } else { for (let i = 0; i < n; i++) Food.add(w.x + R.range(-9, 9), Math.min(-2, w.y + R.range(-5, 5)), w.z + R.range(-5, 5), 'feed', R.range(1, 1.8)); Sound.at('bubble', w.x, w.y, w.z, 0.4); } if (w.t !== 'land') { UI.did('feed', 'fed'); Gate.lure(w.x, w.t === 'surface' ? -40 : w.y); }
   },

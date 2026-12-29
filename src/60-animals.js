@@ -11,13 +11,13 @@ class Puppet {
   /* 身體三軸在世界中的方向：heading 是地面上的朝向（0 向右、π/2 朝觀者）；roll 是飛行時的側傾 */
   view(a, roll = 0) { const c = Math.cos(a), s = Math.sin(a), k = Math.cos(roll), r = Math.sin(roll); this.basis([c, 0, s], [-s * r, k, c * r], [-s * k, -r, c * k]); }
   basis(ex, ey, el) { this.ex = ex; this.ey = ey; this.el = el; }
-  begin(sc = 1, rot = 0, tx = 0, ty = 0) {
+  begin(sc = 1, rot = 0, tx = 0, ty = 0) { // zd：需要時才配置的深度圖，記下每個像素離鏡頭多近
     { const [x0, y0, x1, y1] = this.bb, w = this.w; for (let y = y0; y <= y1; y++) { this.m.fill(0, y * w + x0, y * w + x1 + 1); this.g.fill(0, y * w + x0, y * w + x1 + 1); } this.lb = this.bb; this.bb = [w, this.h, -1, -1]; }
     this.gid = 0; this.sc = sc; this.cut = -1e9; this.q.length = 0; const { ex: E, ey: U, el: L } = this, c = Math.cos(rot), s = Math.sin(rot);
     this.F = this.mk([E[0] * c + U[0] * s, E[1] * c + U[1] * s, E[2] * c + U[2] * s], [U[0] * c - E[0] * s, U[1] * c - E[1] * s, U[2] * c - E[2] * s], L, [E[0] * tx + U[0] * ty, E[1] * tx + U[1] * ty, E[2] * tx + U[2] * ty]); this.F0 = this.F; this.Ld = this.F.l[2];
   }
   /* 座標框：每軸在畫面上的（右、下、朝鏡頭）分量 */
-  mk(X, Y, L, O) { const c = CAM.c, s = CAM.s, p = (v) => [v[0], v[2] * s - v[1] * c, v[2] * c + v[1] * s]; return { X, Y, L, O, x: p(X), y: p(Y), l: p(L), o: p(O) }; }
+  mk(X, Y, L, O) { const { c, s } = this.cam || CAM, p = (v) => [v[0], v[2] * s - v[1] * c, v[2] * c + v[1] * s]; return { X, Y, L, O, x: p(X), y: p(Y), l: p(L), o: p(O) }; }
   /* 頭部等局部繞著某一點左右轉（yaw），也可以側傾 */
   frame(yaw, px, py, pl = 0) {
     const f = this.F0; if (!yaw) { this.F = f; return; } const c = Math.cos(yaw), s = Math.sin(yaw), X = f.X.map((v, i) => v * c + f.L[i] * s), L = f.L.map((v, i) => v * c - f.X[i] * s); this.F = this.mk(X, f.Y, L, f.O.map((v, i) => v + px * (f.X[i] - X[i]) + pl * (f.L[i] - L[i])));
@@ -27,19 +27,20 @@ class Puppet {
   at(x, y, l = 0) { const f = this.F; return [0, 1, 2].map((i) => f.O[i] + x * f.X[i] + y * f.Y[i] + l * f.L[i]); }
   px(x, y, l) { const f = this.F, k = this.sc; return [this.ox + (f.o[0] + x * f.x[0] + y * f.y[0] + l * f.l[0]) * k, this.oy + (f.o[1] + x * f.x[1] + y * f.y[1] + l * f.l[1]) * k]; }
   dep(x, y, l) { const f = this.F; return f.o[2] + x * f.x[2] + y * f.y[2] + l * f.l[2] * 1.9; }
+  near(x, y, l) { const f = this.F; return (f.o[2] + x * f.x[2] + y * f.y[2] + l * f.l[2]) * this.sc; }
   /* 左右成對的部位：離鏡頭較遠的那一側畫暗一些 */
   side(sd) { return lerp(0.64, 1, clamp(0.5 + 0.62 * sd * this.Ld)); }
   /* 一組膠囊平滑融合成同一個形體：[x, y, 半徑, x, y, 半徑, 材質, l0, l1] */
   group(prims, o = {}) {
     const it = { t: 0, F: this.F, pr: [], o, key: 0 }; let d = 0;
-    for (const q of prims) { const l0 = q[7] || 0, l1 = q[8] ?? l0, a = this.px(q[0], q[1], l0), b = this.px(q[3], q[4], l1); it.pr.push([a[0], a[1], Math.max(0.45, q[2] * this.sc), b[0], b[1], Math.max(0.45, q[5] * this.sc), q[6], (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, q, l0, l1]); d += this.dep(q[0], q[1], l0) + this.dep(q[3], q[4], l1); }
+    for (const q of prims) { const l0 = q[7] || 0, l1 = q[8] ?? l0, a = this.px(q[0], q[1], l0), b = this.px(q[3], q[4], l1); it.pr.push([a[0], a[1], Math.max(0.45, q[2] * this.sc), b[0], b[1], Math.max(0.45, q[5] * this.sc), q[6], (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, q, l0, l1, this.zd ? this.near(q[0], q[1], l0) : 0, this.zd ? this.near(q[3], q[4], l1) : 0]); d += this.dep(q[0], q[1], l0) + this.dep(q[3], q[4], l1); }
     it.key = d / prims.length / 2 + (o.z ?? 0) + this.q.length * 1e-4; this.q.push(it); return it;
   }
   /* 點：眼睛、鼻頭、斑點。n 是表面朝向（背對鏡頭就不畫），on 指定貼在哪一塊形體上 */
-  dot(x, y, m, s = 1, w = 1, h = 1, o = {}) { const f = this.F, l = o.l || 0; if (o.n && o.n[0] * f.x[2] + o.n[1] * f.y[2] + (o.n[2] || 0) * f.l[2] < (o.v ?? 0.12)) return; const p = this.px(x, y, l); this.q.push({ t: 1, x: Math.floor(p[0]), y: Math.floor(p[1]), m, s, w, h, free: o.free, key: (o.on ? o.on.key + 5e-4 : this.dep(x, y, l) + 0.4 + (o.z ?? 0)) + this.q.length * 1e-6 }); }
-  line(x0, y0, x1, y1, m, s = 1, l0 = 0, l1 = l0, on) { const a = this.px(x0, y0, l0), b = this.px(x1, y1, l1); this.q.push({ t: 2, a, b, m, s, key: on ? on.key + 5e-4 : (this.dep(x0, y0, l0) + this.dep(x1, y1, l1)) / 2 }); }
+  dot(x, y, m, s = 1, w = 1, h = 1, o = {}) { const f = this.F, l = o.l || 0; if (o.n && o.n[0] * f.x[2] + o.n[1] * f.y[2] + (o.n[2] || 0) * f.l[2] < (o.v ?? 0.12)) return; const p = this.px(x, y, l); this.q.push({ t: 1, x: Math.floor(p[0]), y: Math.floor(p[1]), m, s, w, h, free: o.free, zn: this.zd ? this.near(x, y, l) : 0, key: (o.on ? o.on.key + 5e-4 : this.dep(x, y, l) + 0.4 + (o.z ?? 0)) + this.q.length * 1e-6 }); }
+  line(x0, y0, x1, y1, m, s = 1, l0 = 0, l1 = l0, on) { const a = this.px(x0, y0, l0), b = this.px(x1, y1, l1); this.q.push({ t: 2, a, b, m, s, zn: this.zd ? (this.near(x0, y0, l0) + this.near(x1, y1, l1)) / 2 : 0, key: on ? on.key + 5e-4 : (this.dep(x0, y0, l0) + this.dep(x1, y1, l1)) / 2 }); }
   grow(x0, y0, x1, y1) { const b = this.bb; if (x0 < b[0]) b[0] = x0; if (y0 < b[1]) b[1] = y0; if (x1 > b[2]) b[2] = x1; if (y1 > b[3]) b[3] = y1; }
-  put(X, Y, m, s, free) { if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) return; const k = Y * this.w + X; if (!this.m[k]) { if (!free) return; this.grow(X, Y, X, Y); this.nx[k] = 0; this.ny[k] = -0.2; this.g[k] = 250; } this.m[k] = m; this.s[k] = s; }
+  put(X, Y, m, s, free, zn) { if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) return; const k = Y * this.w + X; if (!this.m[k]) { if (!free) return; this.grow(X, Y, X, Y); this.nx[k] = 0; this.ny[k] = -0.2; this.g[k] = 250; if (this.zd) this.zd[k] = zn; } this.m[k] = m; this.s[k] = s; }
   ras(it) {
     const gid = ++this.gid, { F, pr, o } = it, k = o.k ?? 1.7, base = o.s ?? 1, fat = o.fat ?? 0.12, sc = this.sc, w = this.w; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const p of pr) { const R0 = Math.max(p[2], p[5]) + 1.5; x0 = Math.min(x0, p[0] - R0, p[3] - R0); x1 = Math.max(x1, p[0] + R0, p[3] + R0); y0 = Math.min(y0, p[1] - R0, p[4] - R0); y1 = Math.max(y1, p[1] + R0, p[4] + R0); }
@@ -52,19 +53,19 @@ class Puppet {
         const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)), bx = nx * F.x[0] + ny * F.x[1] + nz * F.x[2], by = nx * F.y[0] + ny * F.y[1] + nz * F.y[2], bl = nx * F.l[0] + ny * F.l[1] + nz * F.l[2], q = b[8], r = (b[2] + (b[5] - b[2]) * bt) / sc, py = q[1] + (q[4] - q[1]) * bt + r * by; if (py < this.cut) continue;
         if (o.paint) { const v = o.paint(m, q[0] + (q[3] - q[0]) * bt + r * bx, py, bx, -by, b[9] + (b[10] - b[9]) * bt + r * bl, bl); if (Array.isArray(v)) { m = v[0]; s *= v[1]; } else m = v; if (!m) continue; }
       }
-      const i = y * w + x; this.m[i] = m; this.nx[i] = nx; this.ny[i] = ny; this.s[i] = s; this.g[i] = gid;
+      const i = y * w + x; this.m[i] = m; this.nx[i] = nx; this.ny[i] = ny; this.s[i] = s; this.g[i] = gid; if (this.zd) this.zd[i] = b[11] + (b[12] - b[11]) * bt + (b[2] + (b[5] - b[2]) * bt) * Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
     }
   }
   /* 由遠到近畫出所有部位，再收尾：輪廓壓暗、部位交界壓暗，讓小身體在草叢裡也讀得清楚 */
   finish(o = {}) {
-    this.q.sort((a, b) => a.key - b.key); for (const it of this.q) { if (it.t === 0) this.ras(it); else if (it.t === 1) { for (let j = 0; j < it.h; j++) for (let i = 0; i < it.w; i++) this.put(it.x + i, it.y + j, it.m, it.s, it.free); } else { const { a, b } = it, n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.4) + 1; for (let i = 0; i <= n; i++) this.put(Math.floor(lerp(a[0], b[0], i / n)), Math.floor(lerp(a[1], b[1], i / n)), it.m, it.s, true); } }
-    const { w, h, m, g, s, A, B } = this, ol = o.outline ?? 1, un = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], ub = un(this.bb, this.lb); this.ub = this.dirty ? un(this.ub, ub) : ub; // 還沒上傳的範圍要累加，不然舊姿勢會殘留
+    this.q.sort((a, b) => a.key - b.key); for (const it of this.q) { if (it.t === 0) this.ras(it); else if (it.t === 1) { for (let j = 0; j < it.h; j++) for (let i = 0; i < it.w; i++) this.put(it.x + i, it.y + j, it.m, it.s, it.free, it.zn); } else { const { a, b } = it, n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.4) + 1; for (let i = 0; i <= n; i++) this.put(Math.floor(lerp(a[0], b[0], i / n)), Math.floor(lerp(a[1], b[1], i / n)), it.m, it.s, true, it.zn); } }
+    const { w, h, m, g, s, A, B } = this, ol = o.outline ?? 1, seam = o.seam ?? 0.74, un = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], ub = un(this.bb, this.lb); this.ub = this.dirty ? un(this.ub, ub) : ub; // 還沒上傳的範圍要累加，不然舊姿勢會殘留
     for (let y = ub[1]; y <= ub[3]; y++) for (let x = ub[0]; x <= ub[2]; x++) {
       const i = y * w + x, k = i * 4, mt = m[i]; if (!mt) { A[k + 3] = 0; continue; }
       let q = s[i]; const L = x > 0 ? i - 1 : -1, R0 = x < w - 1 ? i + 1 : -1, U = y > 0 ? i - w : -1, D = y < h - 1 ? i + w : -1;
       if (mt !== M.eye && mt !== M.eyeShine && mt !== M.eyeGold) {
         const e = (j) => j < 0 || !m[j]; if (e(D)) q *= lerp(1, 0.56, ol); else if (e(L) || e(R0)) q *= lerp(1, 0.7, ol); else if (e(U)) q *= lerp(1, 0.92, ol);
-        const f = (j) => j >= 0 && m[j] && g[j] > g[i] && g[j] < 250; if (f(D) || f(L) || f(R0) || f(U)) q *= 0.74;
+        const f = (j) => j >= 0 && m[j] && g[j] > g[i] && g[j] < 250; if (f(D) || f(L) || f(R0) || f(U)) q *= seam;
       }
       let nx = this.nx[i], ny = this.ny[i]; const l = Math.hypot(nx, ny); if (l > 0.96) { nx *= 0.96 / l; ny *= 0.96 / l; }
       A[k] = mt; A[k + 1] = clamp(q / 1.25) * 255; A[k + 2] = 0; A[k + 3] = 255; B[k] = (nx * 0.5 + 0.5) * 255; B[k + 1] = (ny * 0.5 + 0.5) * 255; B[k + 2] = 30; B[k + 3] = 128;

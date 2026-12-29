@@ -7,7 +7,7 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 /* ── 使用者設定（只存在這台瀏覽器） ── */
 const Prefs = {
   key: 'pixel-forest-v1',
-  def: { vol: 80, muted: false, wind_: 100, water: 100, animal: 100, lens: 288, dof: 100, shafts: 100, dust: 100, wind: 100, hold: 48, cam: true, lifted: false, met: false, under: 100, tag: true, dived: false, fed: false, beach: false },
+  def: { vol: 80, muted: false, wind_: 100, water: 100, animal: 100, lens: 288, dof: 100, shafts: 100, dust: 100, wind: 100, hold: 48, cam: true, lifted: false, met: false, under: 100, tag: true, dived: false, fed: false, beach: false, dog: 1 },
   v: null,
   load() { let s = {}; try { s = JSON.parse(localStorage.getItem(this.key)) || {}; } catch {} this.v = { ...this.def }; for (const k in this.def) if (typeof s[k] === typeof this.def[k]) this.v[k] = s[k]; },
   save() { try { localStorage.setItem(this.key, JSON.stringify(this.v)); } catch {} },
@@ -142,7 +142,7 @@ const UI = {
   tick(dt) {
     Sign.tick(dt); if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if (this.hintT > 0 && (this.hintT -= dt) <= 0) { $('hint').classList.remove('on'); this.lifting = this.tapping = false; }
     const quiet = !Shore.sea && !Cam.intro && !Room.on && !$('hint').classList.contains('on');
-    if (!Prefs.v.met && !this.toldTap && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 2.5) { this.toldTap = this.tapping = true; this.hint('點動物可以摸摸牠、餵牠，點小屋可以進屋', 10); }
+    if (!Prefs.v.met && !this.toldTap && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 2.5) { this.toldTap = this.tapping = true; this.hint('點地面，狗狗就會跑過去；點狗狗可以摸摸牠', 10); }
     else if ((Prefs.v.met || this.toldTap) && !Prefs.v.lifted && !this.lifting && !this.lifted && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 6) { this.lifted = this.lifting = true; this.hint('往下拖曳，就能從高處俯視森林', 9); }
     else if (Prefs.v.lifted && !Prefs.v.beach && !this.toldBeach && quiet && (this.hintAt = (this.hintAt || 0) + dt) > 16) { this.toldBeach = true; this.hint('往右一直走，會走到海邊', 9); }
     if (this.pend && (Weather.k > 0.3 || Weather.k >= 1)) { Sign.show(this.pend); (Shore.sea ? Ocean.Sound : Sound).chime({ sunset: 1, night: 1, storm: 1, fog: 2, overcast: 2, snow: 2, aurora: 1, tears: 1, meteor: 1 }[this.pend] || 0); this.pend = null; }

@@ -221,7 +221,7 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body class="loading">
-<canvas id="scene" role="img" aria-label="一片像素風格的森林：草地、池塘、瀑布與遠山，大樹旁有一間小木屋；小動物在林間走動，點一下可以摸摸牠們，往右走會穿過樹林來到沙灘和海，還能潛到海底；天氣會自己改變，鏡頭可以從平視升到俯視"></canvas>
+<canvas id="scene" role="img" aria-label="一片像素風格的森林：草地、池塘、瀑布與遠山，大樹旁有一間小木屋；主角是一隻白色的狗狗，點畫面上的地方牠就會過去；小動物在林間走動，點一下可以摸摸牠們，往右走會穿過樹林來到沙灘和海，還能潛到海底；天氣會自己改變，鏡頭可以從平視升到俯視"></canvas>
 
 <div id="sign" aria-hidden="true">
   <canvas id="glyphs" width="1" height="1"></canvas>
@@ -258,6 +258,11 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
       <label><input type="radio" name="lens" id="l-mid" value="230" data-k="lens">近景</label>
       <label><input type="radio" name="lens" id="l-close" value="180" data-k="lens">特寫</label>
     </div></fieldset>
+    <fieldset class="seg"><legend>狗狗的畫法</legend><div>
+      <label><input type="radio" name="dog" id="d-toon" value="1" data-k="dog">三渲二</label>
+      <label><input type="radio" name="dog" id="d-fur" value="2" data-k="dog">毛髮</label>
+      <label><input type="radio" name="dog" id="d-pix" value="0" data-k="dog">像素</label>
+    </div></fieldset>
     <label>景深<input id="s-dof" type="range" min="0" max="160" data-k="dof" data-u="%"><output></output></label>
     <label>光束<input id="s-shaft" type="range" min="0" max="160" data-k="shafts" data-u="%"><output></output></label>
     <label>空氣粒子<input id="s-dust" type="range" min="0" max="200" data-k="dust" data-u="%"><output></output></label>
@@ -270,12 +275,15 @@ body:not(.loading) #boot { opacity: 0; pointer-events: none; }
     <dl>
       <dt>往右一直走</dt><dd>穿過樹林，走到沙灘和海</dd>
       <dt>點小屋</dt><dd>進屋，屋裡的家具也能點</dd>
-      <dt>點動物</dt><dd>摸摸、餵食、取名字、看族譜</dd>
+      <dt>點地面、池塘</dt><dd>叫狗狗過去，點兩下全速衝刺</dd>
+      <dt>點沙灘、海面、棧橋</dt><dd>狗狗也會過去，還會跳下水游泳</dd>
+      <dt>點狗狗</dt><dd>摸摸、餵點心、丟球、跟著牠、取名字</dd>
+      <dt>點其他動物</dt><dd>摸摸、餵食、取名字、看族譜</dd>
       <dt>點樹、花、樹叢</dt><dd>搖樹、摘花、採莓果</dd>
-      <dt>點地面、池塘</dt><dd>撒種子、餵魚和鴨子</dd>
+      <dt>Shift＋點地面、水面</dt><dd>撒種子、餵魚和鴨子</dd>
       <dt>移動滑鼠</dt><dd>帶起一陣風，撥動草葉</dd>
       <dt>在海上往上拖</dt><dd>潛進海裡，左邊的標尺看深度</dd>
-      <dt>點魚、點水面</dt><dd>跟著牠游、撒飼料</dd>
+      <dt>在水裡點一下</dt><dd>點魚跟著牠游，點別處撒飼料</dd>
       <dt>上下拖曳</dt><dd>升降鏡頭，從平視到俯視</dd>
       <dt>左右拖曳</dt><dd>平移鏡頭</dd>
       <dt>方向鍵、滾輪</dt><dd>同樣能升降與平移</dd>

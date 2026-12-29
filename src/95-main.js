@@ -15,7 +15,8 @@ const Cam = {
     // 高度：看天色的天氣多半平視，其餘時候每隔一兩個鏡頭就升上去看看
     const sky = this.VIEWS[Weather.key], up = R() < (sky ? 0.18 : 0.4) || (!sky && this.low >= 2); this.low = up ? 0 : this.low + 1; this.te = up ? (R() < 0.5 ? R.range(0.88, 1) : R.range(0.3, 0.6)) : R.range(0, 0.06);
     if (!up && R() < 0.35 && Weather.env.fogD < 2) this.rackAt = R.range(5, 9);
-    const near = Zoo.list.filter((c) => !c.hid && (c.land === true || c.land === 'pond') && c.p >= 0.75 && c.p <= 1.45 && Math.abs(c.x - this.x) < 330 && Math.abs(c.x) < CAMR + 60); if (near.length && R() < 0.5) { this.who = R.pick(near); return; }
+    if (Dog && !Dog.sea && !out && Dog.p >= 0.7 && Math.abs(Dog.x - this.x) < 420 && R() < 0.55) { this.who = Dog; return; } // 主角是狗狗：自動運鏡有一半時間跟著牠
+    const near = Zoo.list.filter((c) => c !== Dog).filter((c) => !c.hid && (c.land === true || c.land === 'pond') && c.p >= 0.75 && c.p <= 1.45 && Math.abs(c.x - this.x) < 330 && Math.abs(c.x) < CAMR + 60); if (near.length && R() < 0.5) { this.who = R.pick(near); return; }
     const list = out ? this.PATH.filter((q) => Math.abs(q - this.x) < 420) : R() < 0.7 && sky || this.SPOTS, far = list.filter((q) => Math.abs(q - this.x) > 50); this.tx = R.pick(far.length ? far : list);
   },
   /* 帶鏡頭去看某隻動物或某個地方，一直跟到使用者自己移動鏡頭 */
@@ -74,7 +75,7 @@ const Hand = {
   },
   up(e) {
     if (this.id !== e.pointerId) return; this.id = null; Mouse.down = false;
-    if (Cam.drag) { Cam.drag = false; if (performance.now() - this.lt > 90) Cam.v = Cam.ev = Room.cam.v = Room.cam.ev = 0; } else if (e.type === 'pointerup') { Cam.userT = Math.max(Cam.userT, 6); stepMouse(1 / 60); Mouse.touch = e.pointerType === 'touch'; Play.byKey = false; Play.click(); }
+    if (Cam.drag) { Cam.drag = false; if (performance.now() - this.lt > 90) Cam.v = Cam.ev = Room.cam.v = Room.cam.ev = 0; } else if (e.type === 'pointerup') { Cam.userT = Math.max(Cam.userT, 6); stepMouse(1 / 60); Mouse.touch = e.pointerType === 'touch'; Mouse.shift = e.shiftKey; Play.byKey = false; Play.click(); }
     if (e.pointerType === 'touch') setTimeout(() => { if (this.id === null) Mouse.on = false; }, 60);
   },
   leave(e) { if (this.id === null && e.pointerType !== 'touch') Mouse.on = false; },
@@ -119,8 +120,19 @@ function bindInput(cv) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) Sound.suspend(); else Sound.resume(); });
 }
 
-/* ── 畫質守門員：連續幾秒跑不順就降低輸出解析度，像素畫本身的解析度不變 ── */
-const Quality = { sum: 0, n: 0, bad: 0, rest: 4, fps: 0, tick(ms) { if (ms > 250) return; if (this.rest > 0) { this.rest -= ms / 1000; return; } this.sum += ms; if (++this.n < 100) return; const avg = this.sum / this.n; this.fps = 1000 / avg; this.sum = this.n = 0; this.bad = avg > 23 ? this.bad + 1 : 0; if (this.bad >= 2) { this.bad = 0; this.rest = 3; if (VIEW.ch > 640) VIEW.cap = Math.max(0.5, VIEW.k * 0.72); else if (FX.particles > 0.5) FX.particles = 0.5; } } };
+/* ── 畫質守門員：連續幾秒跑不順就降低輸出解析度，像素畫本身的解析度不變 ──
+   降之前先量幾格實際要畫多久：如果早就畫完、只是瀏覽器自己放慢（用電池時常常限制成 30 格），降了也不會變順，只會變模糊，就不動 */
+const Quality = {
+  sum: 0, n: 0, bad: 0, rest: 4, fps: 0, probe: null, avg: 0, px: new Uint8Array(4),
+  tick(ms, t0) {
+    if (ms > 250) return; if (this.probe) { this.measure(t0); return; } if (this.rest > 0) { this.rest -= ms / 1000; return; } this.sum += ms; if (++this.n < 100) return; this.avg = this.sum / this.n; this.fps = 1000 / this.avg; this.sum = this.n = 0; this.bad = this.avg > 23 ? this.bad + 1 : 0; if (this.bad >= 2) { this.bad = 0; this.probe = []; }
+  },
+  measure(t0) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.px); this.probe.push(performance.now() - t0); if (this.probe.length < 9) return; const w = this.probe.sort((a, b) => a - b)[4]; this.probe = null; this.judge(w);
+  },
+  judge(w) { if (w < this.avg * 0.6) { this.rest = 30; return; } this.rest = 3; this.lower(); },
+  lower() { if (Fur.on && Fur.kind === 2 && FurDog.Q.k > 0.7) { FurDog.Q.k = 0.6; FurDog.BX.k = 1; } /* 先少畫一點狗毛 */ else if (VIEW.ch > 640) VIEW.cap = Math.max(0.5, VIEW.k * 0.72); else if (FX.particles > 0.5) FX.particles = 0.5; },
+};
 
 /* ── 載入畫面：一棵樹苗隨進度長大 ── */
 function sapling(k) {
@@ -140,7 +152,7 @@ async function boot() {
   say('等小動物回家'); sapling(0.93); await nextFrame();
   layoutWorld(); buildHomeMesh(); buildRoomMesh(); t = performance.now(); say('鋪沙灘'); for (const k of Ocean.build(gl, GLX.half)) if (performance.now() - t > 28) { sapling(0.93 + k * 0.02); await nextFrame(); t = performance.now(); } const from = location.hash.slice(1), first = WEATHERS[from] ? from : R.pick(['sunny', 'sunny', 'dawn', 'sunset', 'windy', 'rain', 'rainbow', 'fog', 'snow', 'night', 'overcast']);
   Weather.init(first); if (WEATHERS[from]) Weather.auto = false; Prefs.apply(); VIEW.S = 1; resizeView(true); initParticles(); World.fogT = 0; Cam.x = CAM.x = -236; Cam.tx = Cam.x; Cam.intro = Cam.e = CAM.e = REDUCED.matches ? 0 : 1; aimCam(); buildZoo(); Ocean.CAM.x = Cam.x - SHORE.OFF; Ocean.open(first); Weather.listeners.push(() => Shore.weather());
-  UI.init(); Folk.init(); Lift.init(); for (let i = 0; i < 90; i++) { stepWorld(1 / 60); Ocean.stepWorld(1 / 60); if (i % 30 === 29) { sapling(0.95 + i / 1800); await nextFrame(); } }
+  t = performance.now(); say('幫狗狗梳毛'); for (const k of Fur.build()) if (performance.now() - t > 28) { sapling(0.95 + k * 0.01); await nextFrame(); t = performance.now(); } buildDog(); UI.init(); Folk.init(); Lift.init(); for (let i = 0; i < 90; i++) { stepWorld(1 / 60); Ocean.stepWorld(1 / 60); if (i % 30 === 29) { sapling(0.95 + i / 1800); await nextFrame(); } }
   bindInput($('scene')); addEventListener('resize', () => { resizeView(); Sign.fit(); }); new ResizeObserver(() => { resizeView(); Sign.fit(); }).observe($('scene'));
   $('scene').addEventListener('webglcontextlost', (e) => { e.preventDefault(); Main.dead = true; fail('顯示卡暫時中斷了畫面，請重新整理頁面。'); });
   FX.fade = 0; Shore.render(); Sign.fit(); document.body.classList.remove('loading'); UI.pend = null; Main.start = 0; requestAnimationFrame(Main.loop);
@@ -152,8 +164,8 @@ const Main = {
     if (Main.dead) return; requestAnimationFrame(Main.loop); const ms = t - Main.last; if (ms < 10.5) return; // 高更新率螢幕隔格繪製，省電
     Main.last = t; const dt = clamp(ms / 1000, 0.001, 0.05); FX.fade = Math.min(1, FX.fade + dt / 1.8);
     // 看不到的那一邊照樣過日子，只是每三格才算一次
-    const third = ++Main.fr % 3 === 0, slow = Math.min(0.05, dt * 3), sea = Shore.mode === 'sea', far = Shore.mode === 'land' && CAM.x < SHORE.A - 60;
-    Shore.tick(dt); if (!sea) stepWorld(dt); else if (third) stepWorld(slow); if (!far) Ocean.stepWorld(dt); else if (third) Ocean.stepWorld(slow); Sound.update(dt); Shore.after(dt); Play.tick(dt); Room.tick(dt); Folk.tick(dt); if (Sign.k !== VIEW.S / VIEW.k) { Sign.k = VIEW.S / VIEW.k; Sign.fit(); } Shore.render(); UI.tick(dt); Lift.tick(dt); Quality.tick(ms);
+    const t0 = performance.now(), third = ++Main.fr % 3 === 0, slow = Math.min(0.05, dt * 3), sea = Shore.mode === 'sea', far = Shore.mode === 'land' && CAM.x < SHORE.A - 60;
+    Shore.tick(dt); if (!sea) stepWorld(dt); else if (third) stepWorld(slow); if (!far) Ocean.stepWorld(dt); else if (third) Ocean.stepWorld(slow); if (Dog) Dog.tick(dt); Sound.update(dt); Shore.after(dt); Play.tick(dt); Room.tick(dt); Folk.tick(dt); if (Sign.k !== VIEW.S / VIEW.k) { Sign.k = VIEW.S / VIEW.k; Sign.fit(); } Shore.render(); UI.tick(dt); Lift.tick(dt); Quality.tick(ms, t0);
   },
 };
 boot();

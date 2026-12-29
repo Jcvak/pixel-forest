@@ -40,7 +40,7 @@ const Life = {
   /* 句子裡提到牠：有名字就用名字，沒有就用 w（預設是「一隻母鹿」這種說法） */
   who(r, w) { return r && r.n ? `「${r.n}」` : w ?? (r ? '一隻' + this.kind(r) : ''); },
   /* 去掉多餘的空白，最長八個中文字的寬度。留空就是把名字收回來 */
-  rename(r, s) { let w = 0, n = ''; for (const ch of String(s).replace(/\s+/g, ' ').trim()) { w += ch.codePointAt(0) < 0x2e80 ? 0.5 : 1; if (w > 8) break; n += ch; } n = n.trim(); if (n === r.n) return false; r.n = n; this.dirty = true; this.save(); return true; },
+  rename(r, s) { let w = 0, n = ''; for (const ch of String(s).replace(/\s+/g, ' ').trim()) { w += ch.codePointAt(0) < 0x2e80 ? 0.5 : 1; if (w > 8) break; n += ch; } n = n.trim(); if (n === r.n) return false; r.n = n; if (r === Dog) { r.save(); return true; } this.dirty = true; this.save(); return true; },
   /* 血緣太近的不會在一起：往上兩代有共同的祖先就算（手足、父母、祖父母、叔姨、表親） */
   roots(r) { const S = new Set([r.id]); for (const id of [r.ma, r.pa]) if (id) { S.add(id); const q = this.get(id); if (q) { if (q.ma) S.add(q.ma); if (q.pa) S.add(q.pa); } } return S; },
   kinship(a, b) { const A = this.roots(a); for (const id of this.roots(b)) if (A.has(id)) return true; return false; },
@@ -205,7 +205,8 @@ const DOING = {
   idle: '東張西望', walk: '散步', graze: '吃草', drink: '喝水', alert: '豎起耳朵警戒', flee: '逃跑', lie: '趴著休息', play: '繞著媽媽玩', hop: '蹦蹦跳跳', pause: '停下來聽動靜', peek: '從樹叢探出頭', groom: '洗臉', sleep: '睡覺', run: '小跑步', sit: '坐著看風景', sniff: '東聞西聞', listen: '側耳傾聽', crouch: '壓低身子準備撲', jump: '跳起來', dig: '挖土', ball: '縮成一顆刺球', swim: '在池裡游水', rest: '漂在水面上', dab: '倒栽進水裡找吃的', fly: '飛行', perch: '停在枝頭', ground: '在地上啄食',
 };
 function doing(c) {
-  const d = c.duty; if (d) return { wait: '停下來等候', pet: '享受撫摸', nuzzle: '和伴侶依偎', die: '靜靜地躺下' }[d.k] || '休息'; if (c.kind === 'koi') return c.fear > 0 ? '受驚竄游' : '在池裡悠游';
+  if (c === Dog) return c.saying();
+  const d = c.duty; if (d) return { wait: '停下來等候', pet: '享受撫摸', nuzzle: '和伴侶依偎', die: '靜靜地躺下', dog: `和${Dog ? Dog.call : '狗狗'}玩` }[d.k] || '休息'; if (c.kind === 'koi') return c.fear > 0 ? '受驚竄游' : '在池裡悠游';
   if (c.hid) return c.kind === 'rabbit' && c.bush ? '躲在灌木叢裡' : c.kind === 'squirrel' ? '待在樹洞裡' : c.kind === 'frog' ? '潛在水裡' : c.nest ? '在窩裡待產' : '在林子深處'; if (c.nest && c.leave) return '找地方生產';
   if (c.kind === 'squirrel') { const q = c.q && c.q[0]; return { dash: '到處奔跑', climb: '爬樹', along: '走在樹枝上', sit: c.fix.nut ? '啃堅果' : '坐著休息', dig: '埋堅果', take: '撿堅果', hide: '躲進樹洞' }[q ? q[0] : 'sit']; }
   if (c.kind === 'bird' && c.singT > 0) return '唱歌'; if (c.kind === 'owl') return c.st === 'fly' ? '在林間滑翔' : c.sleep ? '打瞌睡' : '盯著四周'; if (c.kind === 'frog') return c.st === 'jump' ? '跳躍' : c.cr > 0 ? '呱呱叫' : c.pc && c.pc.lily ? '蹲在荷葉上' : '蹲在岸邊'; if (c.kind === 'duck' && c.sleep) return '把頭埋進翅膀睡覺'; if (c.kind === 'duck' && !c.fix.swim) return '在冰上走路'; if (c.kind === 'hedgehog' && c.st === 'walk') return '沿路聞東西'; if (c.sleep) return '睡覺'; if (c.leave) return '往林子深處走';

@@ -9,14 +9,14 @@ function resizeView(force) {
   const c = gl.canvas, dpr = Math.min(window.devicePixelRatio || 1, VIEW.cap), W = Math.max(64, Math.round(c.clientWidth * dpr)), H = Math.max(64, Math.round(c.clientHeight * dpr));
   if (!force && W === VIEW.cw && H === VIEW.ch && VIEW.lens === VIEW.pixel) return; VIEW.lens = VIEW.pixel;
   let S = Math.max(1, Math.round(H / VIEW.pixel)); while (H / S > VIEW.pixel * 1.14) S++; while (W / S > 660) S++;
-  Object.assign(VIEW, { cw: W, ch: H, S, k: dpr, W: Math.ceil(W / S), H: Math.ceil(H / S) }); VIEW.half = Math.floor(VIEW.W / 2); VIEW.yo = Math.round((VIEW.H - HREF) * 0.72);
+  Object.assign(VIEW, { cw: W, ch: H, S, k: dpr, W: Math.ceil(W / S), H: Math.ceil(H / S) }); VIEW.half = Math.floor(VIEW.W / 2); VIEW.yo = Math.round((VIEW.H - HREF) * 0.72); VIEW.dc = Math.max(1, Math.round(S * 0.75)); VIEW.dk = S / VIEW.dc; // 狗狗的像素是其他東西的 3/4：dc 是一格佔螢幕幾個點，dk 是比大格子密幾倍
   c.width = W; c.height = H; for (const k in RT) { if (!RT[k].shared) freeRT(RT[k]); delete RT[k]; }
   const w = VIEW.W + PAD * 2, h = VIEW.H + PAD * 2, h2 = (v) => Math.max(8, Math.ceil(v / 2)), h4 = (v) => Math.max(8, Math.ceil(v / 4));
   RT.L = makeRT(w, h, { count: 2, depth: true }); // 深度帶：顏色＋輔助（水面遮罩、自發光）
   { const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, RT.L.t.t, 0); RT.Lc = { fb, t: RT.L.t, tex: [], w, h, shared: true }; }
   RT.L2 = makeRT(w, h); RT.B = makeRT(w, h); RT.sky = makeRT(w, h); RT.shadow = makeRT(w, h); RT.back = makeRT(w, h, { hdr: true }); RT.light = makeRT(h2(w), h2(h)); RT.gnd = makeRT(w, h, { hdr: true });
   RT.b1 = makeRT(h2(w), h2(h), { hdr: true }); RT.b1t = makeRT(h2(w), h2(h), { hdr: true }); RT.b2 = makeRT(h4(w), h4(h), { hdr: true }); RT.b2t = makeRT(h4(w), h4(h), { hdr: true }); RT.r1 = makeRT(h2(w), h2(h)); RT.r2 = makeRT(h2(w), h2(h));
-  RT.hi = makeRT(W, H, { hdr: true });
+  RT.hi = makeRT(W, H, { hdr: true }); RT.pet = makeRT(Math.ceil(w * VIEW.dk), Math.ceil(h * VIEW.dk), { depth: true });
 }
 
 /* 物件實例：24 個浮點數，順序與 VS_SPRITE 的六個屬性相同 */
@@ -83,9 +83,10 @@ function toBoth(name, vals, blend) {
 }
 /* cut：和海疊在一起時，海那邊比這個深度帶更近的東西會擋在前面；給 0 就不比 */
 function compositeLayer(src, b, r = coc(b.p), cut = b.z1 === undefined ? 0 : bandCut(b)) {
+  const pet = src === RT.pet, dk = pet ? VIEW.dk : 1; // 狗狗那一層的格子比較細，還要自己比深度
   const mix = sstep(0.3, 0.85, r); let blurT = src;
-  if (mix > 0.001) { bindRT(RT.B); BLEND.off(); useP('blur', { uT: bindT(7, src.t), uR: r, uPx: [1 / src.w, 1 / src.h] }); drawFull(); blurT = RT.B; }
-  BLEND.over(); const S = VIEW.S, v = { uT: bindT(7, src.t), uB: bindT(8, blurT.t), uRTs: [src.w, src.h], uMix: mix, uAlpha: 1 }, P = MIX && cut ? 'compM' : 'comp'; if (MIX && cut) Object.assign(v, MIX, { uCut: cut });
+  if (mix > 0.001) { bindRT(RT.B); BLEND.off(); useP('blur', { uT: bindT(7, src.t), uR: r, uPx: [dk / src.w, dk / src.h] }); drawFull(); blurT = RT.B; }
+  BLEND.over(); const S = VIEW.S, v = { uT: bindT(7, src.t), uB: bindT(8, blurT.t), uRTs: [blurT.w, blurT.h], uMix: mix, uAlpha: 1 }, P = (MIX && cut ? 'compM' : 'comp') + (pet ? 'P' : ''); if (pet) Object.assign(v, { uFk: dk, uLz: bindT(9, RT.L.z), uPz: bindT(10, src.z) }); if (MIX && cut) Object.assign(v, MIX, { uCut: cut });
   if (!FX.win) { bindRT(RT.hi); useP(P, { ...v, uScale: S, uPadd: PAD, uO: 0, uOff: [Math.round(b.fx * S), Math.round(b.fy * S)] }); drawFull(); }
   bindRT(RT.back); useP(P, { ...v, uScale: 1, uPadd: 0, uO: PAD, uOff: [0, 0] }); drawFull(); BLEND.off();
 }
@@ -102,7 +103,7 @@ function lightUniforms(b) {
     uRamp: bindT(2, GLX.ramp), uNoise: bindT(3, GLX.noise), uGobo: bindT(4, GLX.gobo), uLight: bindT(5, RT.light.t), uShadow: bindT(6, RT.shadow.t),
     uL: E.light, uSunTint: E.sunTint, uAmbTint: E.ambTint, uFogCol: E.fogCol, uGlowCol: E.glowCol, uSunI: E.sunI * (far ? 0.85 : 1), uAmbI: E.ambI, uRim: E.rim, uDapple: E.dapple * (far ? 0.3 : 1), uSnow: A2.cover, uWet: A2.wet, uTime: t % 1000, uLayerExp: EXPO[b.id] ?? 1, uCloudSh: E.cloudShadow, uFlash: FX.flash * (b.p < 0.7 ? 1.3 : 0.9), uGlowMat: E.glowMat * (0.82 + 0.18 * Math.sin(t * 1.3)), uLamp: Home.lampI * (0.96 + 0.04 * n1(t * 5, 21)), uTop: c.top,
     uSunPx: [(FX.win ? E.sunX * VIEW.W : Shore.sun()[0]) + PAD, (FX.win ? E.sunY * VIEW.H : Shore.sun()[1]) + PAD + c.dy], uRTs: [RT.L.w, RT.L.h], uGoboT: [t * (1.2 + E.cloudSpd * 2) + Math.sin(t * 0.7) * 1.6 * (0.4 + wn * 2.4) + Math.sin(t * 1.9) * wn * 2.2, Math.cos(t * 0.53) * 1.2 * (0.4 + wn * 2)], uFlutT: World.flutT, uShadowI: E.shI, uShO: [b.fx, b.fy],
-    uCam: [c.xc + PAD + b.fx, c.yc + PAD + b.fy, c.s, c.c], uCam2: [c.x, c.y, 0, c.d], uCam3: cam3(),
+    uCam: [c.xc + PAD + b.fx, c.yc + PAD + b.fy, c.s, c.c], uCam2: [c.x, c.y, 0, c.d], uCam3: cam3(), uFk: 1,
   };
 }
 /* 太陽方向換算成地面上的影子方向：鏡頭越高，深度方向縮得越少，影子也跟著收短，畫面上的長度才不會突變 */
@@ -111,6 +112,11 @@ function sunShadow() { const k = Weather.env.shK, c = CAM; return [k[0], k[1] / 
 function drawSprites(b, LU) {
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); useP('sprite', { ...LU, uA: bindT(0, MAIN_ATLAS.tA), uB: bindT(1, MAIN_ATLAS.tB) }); drawInst(GLX.inst, b.i0, b.i1 - b.i0);
   if (window.PUP && b.a1 > b.a0) { bindT(0, PUP.tA); bindT(1, PUP.tB); drawInst(GLX.inst, b.a0, b.a1 - b.a0); } gl.disable(gl.DEPTH_TEST);
+}
+/* 狗狗單獨畫在格子比較細的一層，光照和其他動物完全相同 */
+function drawPet(b, LU) {
+  const k = VIEW.dk, r = RT.pet; bindRT(r); BLEND.off(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  useP('sprite', { ...LU, uFk: k, uRTs: [r.w / k, r.h / k], uA: bindT(0, PUP.tA), uB: bindT(1, PUP.tB) }); drawInst(GLX.inst, b.d0, b.d1 - b.d0); gl.disable(gl.DEPTH_TEST);
 }
 /* 緊貼鏡頭的雨雪與散景 */
 const AIR = { id: 'air', i: 12, p: 1, zc: 0, fx: 0, fy: 0, vis: true, p0: 0, p1: 0 };
@@ -129,7 +135,7 @@ function renderScene(win = false) {
   const E = Weather.env, A2 = Weather.acc, C = CAM, S = VIEW.S; FX.win = win; aimCam(); const w = win ? 0 : Shore.w, src = win || Shore.mode !== 'mix' ? null : Shore.src, O = Ocean.CAM; MIX = src && { uSea: 15, uSo: [Ocean.PAD + O.rx, src.h - Ocean.PAD + O.ry, src.w, src.h], uSf: O.f }; if (win) for (const b of BANDS) if (b.i > 5) b.vis = false; sunK = sunShadow(); VIEW.gt = clamp(World.time - (VIEW.gl ?? -9), 0, 9); VIEW.gl = World.time; PONDB.fx = C.x - Math.floor(C.x); PONDB.fy = Math.ceil(C.yc) - C.yc;
   // 收集所有實例
   GLX.inst.n = GLX.shInst.n = Stage.n = 0; Over.n = 0; if (window.posePuppets) posePuppets();
-  for (const b of BANDS) { b.i0 = b.i1 = b.a0 = b.a1 = GLX.inst.n; if (!b.vis) { for (const p of b.plants) { p.sy = -9999; p.gr = p.tl > C.top ? 0 : 1; } continue; } buildPlants(b); if (window.buildAnimals) buildAnimals(b); }
+  for (const b of BANDS) { b.i0 = b.i1 = b.a0 = b.a1 = b.d0 = b.d1 = GLX.inst.n; if (!b.vis) { for (const p of b.plants) { p.sy = -9999; p.gr = p.tl > C.top ? 0 : 1; } continue; } buildPlants(b); if (window.buildAnimals) buildAnimals(b); }
   if (win) FORE.vis = false; else buildFore(); FORE.a0 = FORE.a1 = 0; PONDB.a0 = PONDB.a1 = GLX.inst.n; if (!win && window.buildPondLife) buildPondLife(PONDB);
   // 靠近鏡頭的樹冠：由遠到近排序
   const ov = { id: 'over', i: 11, p: 1.6, fx: 0, fy: 0, i0: GLX.inst.n, a0: 0, a1: 0 }; if (Over.n) { const L = Over.a.slice(0, Over.n).sort((a, b) => a[18] - b[18]); let s = 0; L.forEach((o, i) => { s += o[18]; pushInst(GLX.inst, Math.floor(o[0] + PAD + 0.5), Math.floor(o[1] + PAD + 0.5), 0.05 + 0.9 * i / L.length, o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11] + PAD, o[12] + PAD, o[13], o[14], o[15], o[16], o[17], o[19]); }); ov.p = s / Over.n; Over.p = ov.p * 0.97; } ov.i1 = GLX.inst.n; if (window.buildOver) buildOver(ov);
@@ -148,7 +154,7 @@ function renderScene(win = false) {
   // 天空
   bindRT(RT.sky); useP('sky', { uRTs: rts, uSunPx: [sunR[0], sunR[1] - C.dy], uSunCol: E.sunCol, uCloudLit: E.cloudLit, uCloudSh2: E.cloudSh, uSunSize: E.sunSize, uHalo: E.halo, uMoon: E.moon > 0.5 ? 1 : 0, uStars: E.stars * (E.moon > 0.5 ? 1 : 0.2), uAurora: E.aurora, uCloud: E.cloud, uTime: World.time % 1000, uCloudT: World.cloudT || 0, uFlash: FX.flash, uCamX: C.x, uDy: C.dy, uNoise: bindT(3, GLX.noise) });
   gl.uniform3fv(GLX.progs.sky.U.uSky.l, new Float32Array([...E.sky0, ...E.sky1, ...E.sky2, ...E.sky3])); drawFull();
-  if (MIX) { bindT(15, src.t); const F = Ocean.Render.fine, v = { ...MIX, uSky: bindT(7, RT.sky.t), uK: Shore.k, uPad: PAD, uFk: F.k, uFi: bindT(8, F.k ? F.fi : src.t), uFx: bindT(9, F.k ? F.fx : src.t), uFb: bindT(10, F.k ? F.fb : src.t) }; bindRT(RT.back); useP('seed', { ...v, uScale: 1, uO: PAD }); drawFull(); bindRT(RT.hi); useP('seed', { ...v, uScale: S, uO: 0 }); drawFull(); }
+  if (MIX) { bindT(15, src.t); const F = Ocean.Render.fine, v = { ...MIX, uSky: bindT(7, RT.sky.t), uK: Shore.k, uPad: PAD, uFk: F.k, uFi: bindT(8, F.k ? F.fi : src.t), uFx: bindT(9, F.fx || src.t), uFb: bindT(10, F.fb || src.t), uPk: F.pk, uPi: bindT(11, F.pk ? F.pi : src.t), uPm: bindT(12, F.pc ? F.pm : src.t), uPc: F.pc, uPo: F.po }; bindRT(RT.back); useP('seed', { ...v, uRd: Round.none, uScale: 1, uO: PAD }); drawFull(); bindRT(RT.hi); useP('seed', { ...v, ...Round.u, uScale: S, uO: 0 }); drawFull(); }
   else { bindRT(RT.back); useP('copy', { uT: bindT(7, RT.sky.t), uK: 1 }); drawFull(); }
   if (!win && !MIX) { bindRT(RT.hi); useP('comp', { uT: bindT(7, RT.sky.t), uB: bindT(8, RT.sky.t), uRTs: rts, uScale: S, uPadd: PAD, uOff: [0, 0], uMix: 0, uAlpha: 1 }); drawFull(); }
   // 地面：一整片連續的平面，直接以輸出解析度計算，像素格貼在地上
@@ -165,10 +171,11 @@ function renderScene(win = false) {
 
   for (const b of BANDS) {
     if (win && b.i > 5) break; if (b.id === 'b') drawPond(E, A2, rts, sunR);
-    if (b.vis && (b.i1 > b.i0 || b.a1 > b.a0 || b.p1 > b.p0 || (b.i > 4 && b.i < 8 && homeSeen()))) {
+    if (b.vis && (b.i1 > b.i0 || b.a1 > b.a0 || b.d1 > b.d0 || b.p1 > b.p0 || (b.i > 4 && b.i < 8 && homeSeen()))) {
       const LU = lightUniforms(b); bindRT(RT.L); BLEND.off(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); drawSprites(b, LU); if (b.i > 1) drawConifers(b, LU); if (!win && b.i > 3) drawHome(b, LU);
+      if (b.d1 > b.d0) { compositeLayer(RT.L, b); if (Fur.on) Fur.land(b, LU, win); else { drawPet(b, LU); compositeLayer(RT.pet, b); if (!win) Round.land(b); } bindRT(RT.Lc); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } // 狗狗疊在這一層的草木上，雨雪和灰塵再疊在狗狗上
       if (b.p1 > b.p0) { bindRT(RT.Lc); BLEND.layer(); useP('part', { uRTs: rts }); drawInst(GLX.part, b.p0, b.p1 - b.p0); }
-      compositeLayer(RT.L, b);
+      if (b.d1 <= b.d0 || b.p1 > b.p0) compositeLayer(RT.L, b);
     }
     // 深度帶之間的霧幕、光束、彩虹
     const fa = { sky: 0.5, far: 0.6, mid: 0.6, back: 0.55, a2: 0.3 }[b.id], sa = { far: 0.42, mid: 0.4, back: 0.36, b: 0.2 }[b.id]; if (fa && b.vis) veil(b, fa); if (sa) shafts(b, sa);

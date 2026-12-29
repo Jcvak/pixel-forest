@@ -122,14 +122,24 @@ class Critter {
     if (this.mood > 0 && (this.mood -= dt) <= 0) this.want = habit(this.kind) > this.roll;
     // 同一種天氣待久了，動物也會輪流來去（母鹿和小鹿是常客）
     if (this.kind !== 'deer' && (this.rota = (this.rota ?? R.range(35, 110)) - dt) <= 0) { this.rota = R.range(45, 120); this.roll = R(); this.mood = 0.01; }
+    this.limbs(dt); if (!(this.duty && Duty(this, dt))) AI[this.kind](this, dt);
+    this.blend(dt); this.show(dt);
+  }
+  /* 眨眼、耳朵和尾巴的彈簧 */
+  limbs(dt) {
     this.blinkT -= dt; if (this.blinkT < 0) { this.bk = 0.14; this.blinkT = R.range(1.5, 5.5); } this.bk -= dt;
     // 耳朵與尾巴是彈簧：被風吹動，也因自身移動而甩動
     const w = this.hid ? 0 : Wind.local(this.x, this.z) * Math.cos(this.a), h = Math.min(dt, 0.033), tb = n1(this.t * 2.3, 5);
     if (R() < dt * 0.45) this.earV += R.range(3, 7) * R.sign();
     this.earV += (-this.ear * 120 - this.earV * 8 - w * (46 + tb * 30) - this.v * 0.12) * h; this.ear = clamp(this.ear + this.earV * h, -0.9, 0.9);
     this.tailV += (-this.tail * 34 - this.tailV * 3 + w * (16 + tb * 16) + n1(this.t * 0.9, 9) * 10 - this.om * 9) * h; this.tail = clamp(this.tail + this.tailV * h, -1.2, 1.2);
-    if (!(this.duty && Duty(this, dt))) AI[this.kind](this, dt);
+  }
+  /* 姿勢慢慢變過去 */
+  blend(dt) {
     for (const k in this.g) if (!(k in this.po)) this.po[k] = 0; for (const k in this.po) this.po[k] = approach(this.po[k], this.g[k] ?? 0, RATE[k] ?? 7, dt);
+  }
+  /* 算出在畫面上的位置，需要時重畫 */
+  show(dt) {
     if (this.hid) { this.p = 0; return; }
     proj(this.x, this.h + this.hb, this.z); this.sx = PR.x; this.sy = PR.y; this.p = PR.p; const on = PR.p > 0 && PR.x > -70 && PR.x < VIEW.W + 70 && PR.y > -80 && PR.y < VIEW.H + 110;
     // 每秒約 14 格重畫一次姿勢，維持手繪像素動畫的節奏；奔跑、飛行或鏡頭俯仰時加快
@@ -139,7 +149,7 @@ class Critter {
   }
   paint() {
     const P = this.cell.P; this.px = this.x; this.pz = this.z; this.pe = CAM.e; this.dsc = clamp(this.size * this.p, 0.2, this.smax); if (this.basis) P.basis(...this.basis); else P.view(this.a, this.fix.bank || 0);
-    DRAW[this.draw ?? this.kind](P, { ...this.po, sc: this.dsc, t: this.t, ph: this.ph, ear: this.ear, tail: this.tail, tailV: clamp(this.tailV * 0.1, -1, 1), blink: this.sleep || this.bk > 0 ? 1 : 0, ...this.fix });
+    DRAW[this.draw ?? this.kind](P, { ...this.po, sc: this.dsc * (this.fk || 1), t: this.t, ph: this.ph, ear: this.ear, tail: this.tail, tailV: clamp(this.tailV * 0.1, -1, 1), blink: this.sleep || this.bk > 0 ? 1 : 0, ...this.fix });
   }
 }
 const RATE = { graze: 4.5, munch: 30, up: 6, sit: 5, lie: 3.2, curl: 9, run: 6, mv: 9, look: 5, yaw: 5, hop: 60, eat: 30, croak: 14, sing: 40, peck: 26, sleep: 3, flap: 9, dab: 60, alert: 7, air: 14, crouch: 5, quack: 30, jump: 60, groom: 30, puff: 2, swim: 60, glide: 5, drink: 4 };
@@ -194,7 +204,7 @@ const Flesh = {
   arm: (c) => (TRUNK[c.kind][0] + TRUNK[c.kind][2]) * c.size,
   /* 這一刻身體佔住的地方。狐狸坐下或蜷起來就短了 */
   span(c) {
-    const [f, b, r] = TRUNK[c.kind], s = c.size, u = c.kind === 'fox' ? Math.max(c.po.sit || 0, c.po.curl || 0) : 0, C = Math.cos(c.a) * s, S = Math.sin(c.a) * s, F = lerp(f, 4, u), B = lerp(b, -6, u), k = c.tk || (c.tk = {});
+    const [f, b, r] = TRUNK[c.kind], s = c.size, u = c.kind === 'fox' || c.kind === 'dog' ? Math.max(c.po.sit || 0, c.po.curl || 0) : 0, C = Math.cos(c.a) * s, S = Math.sin(c.a) * s, F = lerp(f, 4, u), B = lerp(b, -6, u), k = c.tk || (c.tk = {});
     k.r = (r + u * 2) * s; k.ax = c.x + C * F; k.az = c.z + S * F; k.bx = c.x + C * B; k.bz = c.z + S * B; return k;
   },
   /* 線段上離 (x, z) 最近的點放進 NP，回傳距離 */
@@ -220,6 +230,7 @@ const Flesh = {
     }
   },
   aside(c, o) {
+    if (c === Dog) [c, o] = [o, c]; // 狗狗照自己的意思站著，讓別人挪一挪
     if (c.duty || (c.asT || 0) > World.time || (c.path && c.v > 4) || ['jump', 'hop', 'flee'].includes(c.st) || c.sleep || c.st === 'lie' || c.st === 'ball') return; c.asT = World.time + 1.4;
     const u = Math.atan2(c.z - o.z, c.x - o.x), h = o.v > 3 ? o.a : u, w = angd(u, h) >= 0 ? 1 : -1, d0 = 20 + this.arm(c) * 0.7; for (const [q, k] of [[1.3, 1], [1.8, 1.1], [0.8, 1.3], [-1.4, 1.5], [2.4, 1.2], [0.2, 1.7], [-2.4, 1.6]]) { const x = c.x + Math.cos(h + q * w) * d0 * k, z = c.z + Math.sin(h + q * w) * d0 * k; if (Nav.ok(x, z) && z < c.zmax && this.free(c, x, z)) { sendTo(c, x, z); return; } }
   },
@@ -291,7 +302,7 @@ AI.rabbit = (c, dt) => {
     if (c.to) { const b = c.to; c.to = null; c.thru = false; c.hid = true; c.bush = b; c.hurry = 0; rustle(b.p); snd('rustle', c, 0.8); c.gone = R.range(5, 11) + (c.want ? 0 : 5); return; }
     if (c.leave) { c.leave = 0; c.hid = true; c.hurry = 0; c.gone = R.range(3, 9); return; } if (c.hurry) { c.hurry = 0; c.set('alert', R.range(1.2, 2.4)); return; } settle(c); c.set('graze', R.range(1.6, 4.5));
   }, hop = () => {
-    const P = c.path; if (!P) { arrive(); return; } while (P.length > 1 && Math.hypot(P[0][0] - c.x, P[0][1] - c.z) < 10) P.shift(); const [wx, wz] = P[0], d = Math.hypot(wx - c.x, wz - c.z); if (P.length === 1 && (d < 5 * c.size + 2 || (c.jam > 0.35 && d < 36 && !c.to))) { c.jam = 0; arrive(); return; }
+    const P = c.path; if (!P || !P.length) { arrive(); return; } while (P.length > 1 && Math.hypot(P[0][0] - c.x, P[0][1] - c.z) < 10) P.shift(); const [wx, wz] = P[0], d = Math.hypot(wx - c.x, wz - c.z); if (P.length === 1 && (d < 5 * c.size + 2 || (c.jam > 0.35 && d < 36 && !c.to))) { c.jam = 0; arrive(); return; }
     const da = angd(c.thru || d < 8 ? Math.atan2(wz - c.z, wx - c.x) : Flesh.skirt(c, wx, wz), c.a), lim = c.hurry ? 1.7 : 1.15; c.hopA = clamp(da, -lim, lim); c.hopD = Math.min((c.hurry ? R.range(27, 36) : R.range(9, 15)) * c.size, d + 1) * (Math.abs(da) > lim ? 0.35 : 1); c.dirA = c.a + c.hopA; c.hopT = c.hurry ? 0.3 : 0.44; c.fix.hh = c.hurry ? 7.5 : R.range(3.6, 5.6); c.ta = null; c.st = 'hop'; c.sT = 0; c.ph = 0.0001; c.poseT = 0;
   };
   if (s) { if (s === 'enter') { const b = c.bush; if (b && !offView(b.x, b.z, -6)) { c.hid = false; c.a = R.range(0.3, PI - 0.3); c.x = b.x + Math.cos(c.a) * 12; c.z = b.z + 6 + Math.sin(c.a) * 6; c.v = 0; rustle(b.p, 0.7); snd('rustle', c, 0.5); c.bush = null; c.set('peek', R.range(0.8, 2)); } else { c.bush = null; if (enter(c, withMom(c))) c.set('pause', 0.1); else c.gone = 1; } c.hurry = 0; c.thru = false; } return; }
@@ -299,7 +310,7 @@ AI.rabbit = (c, dt) => {
   const fox = nearest(c, 'fox', (f) => !f.mom); if (fox && !c.hurry && fox.st !== 'sleep' && fox.st !== 'sit') { const d = gap2(fox, c); if (d < 58) bolt(c, fox); else if (d < 125 && c.st !== 'hop' && c.st !== 'alert') { c.set('alert', R.range(1.4, 2.6)); c.ta = Math.atan2(fox.z - c.z, fox.x - c.x); } }
   if (c.st === 'hop') {
     const p = c.ph; c.ph = Math.min(1, p + dt / c.hopT); const k = sstep(0.14, 0.8, c.ph) - sstep(0.14, 0.8, p); c.a += c.hopA * k; c.x += Math.cos(c.dirA) * c.hopD * k; c.z += Math.sin(c.dirA) * c.hopD * k; c.v = c.hopD / c.hopT * 0.7; g.hop = 1; c.po.hop = 1; c.fast = true; push(c, 13, 2.5, Math.cos(c.a) * (c.hurry ? 5 : 2.4)); if (!(c.to && gap2(c.to, c) < 46)) solid(c, dt);
-    if (c.ph >= 1) { c.ph = 0; c.v = 0; for (const q of [-2, 2]) print(c, -4, q, 1.9); print(c, 3.4, 0.6, 1.3); print(c, 5.4, -0.6, 1.3); snd('step', c, 'soft'); if (c.hurry) dust(c, 2, 0.8); if (c.hurry || c.path && Math.abs(c.hopA) >= 1.1) hop(); else if (!c.path) arrive(); else { const [wx, wz] = c.path[0]; if (c.path.length === 1 && Math.hypot(wx - c.x, wz - c.z) < 5 * c.size + 2) arrive(); else c.set('pause', R() < 0.28 ? R.range(0.5, 1.4) : R.range(0.04, 0.2)); } }
+    if (c.ph >= 1) { c.ph = 0; c.v = 0; for (const q of [-2, 2]) print(c, -4, q, 1.9); print(c, 3.4, 0.6, 1.3); print(c, 5.4, -0.6, 1.3); snd('step', c, 'soft'); if (c.hurry) dust(c, 2, 0.8); if (c.hurry || c.path && Math.abs(c.hopA) >= 1.1) hop(); else if (!c.path || !c.path.length) arrive(); else { const [wx, wz] = c.path[0]; if (c.path.length === 1 && Math.hypot(wx - c.x, wz - c.z) < 5 * c.size + 2) arrive(); else c.set('pause', R() < 0.28 ? R.range(0.5, 1.4) : R.range(0.04, 0.2)); } }
     return;
   }
   c.fast = false; c.ph = 0; rest(c, dt); if (strayed(c)) { c.hid = true; c.hurry = 0; c.leave = 0; c.gone = R.range(2, 9); return; }

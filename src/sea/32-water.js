@@ -49,14 +49,18 @@ void main(){vec4 t=texelFetch(uCloudT,ivec2(vT),0);float b=bayer(gl_FragCoord.xy
 /* 把水下畫面套上水的顏色：越遠越藍、越深越暗；再加上從海面射下來的光束與物件輪廓 */
 const FS_SEA = `out vec4 o;uniform sampler2D uA,uB,uC;${GLSL}
 #ifdef FINE
-uniform sampler2D uD,uE;uniform float uFk;
+uniform sampler2D uD,uE;uniform float uFk;uniform vec2 uFo; // uFo：這塊小畫面在整張畫面上的位置
 /* 大格子那一層在這裡有多遠：斜面上同一格的前後差很多，留一點餘地，貼著沙地的魟魚才不會缺角 */
 float wall(sampler2D t,ivec2 p){float z=linZ(texelFetch(t,p,0).r),a=linZ(texelFetch(t,p+ivec2(0,1),0).r),b=linZ(texelFetch(t,max(p-ivec2(0,1),ivec2(0)),0).r);return z+1.+.6*min(min(abs(a-z),abs(b-z)),14.);}
 #endif
 float zAt(ivec2 p){return linZ(texelFetch(uC,p,0).r);}
 ${GLSL_EDGE('uB','zAt')}
 void main(){
-  ivec2 f=ivec2(gl_FragCoord.xy);vec2 fc=gl_FragCoord.xy;float b=bayer(fc);vec4 c0=texelFetch(uA,f,0),a0=texelFetch(uB,f,0);float zr=texelFetch(uC,f,0).r,vz=linZ(zr);bool bg=zr>=.99999;
+  ivec2 f=ivec2(gl_FragCoord.xy);vec2 fc=gl_FragCoord.xy;
+#ifdef FINE
+  fc+=uFo;
+#endif
+  float b=bayer(fc);vec4 c0=texelFetch(uA,f,0),a0=texelFetch(uB,f,0);float zr=texelFetch(uC,f,0).r,vz=linZ(zr);bool bg=zr>=.99999;
 #ifdef FINE
   if(a0.r<=0.||bg){o=vec4(0.);return;}
   if(c0.a<.75){vec3 q=c0.rgb;if(vz>wall(uE,ivec2(fc/uFk))){o=vec4(0.);return;}q*=mix(1.,edgeK(f,a0.r,vz),a0.g);q+=c0.rgb*a0.b*.8;q=mix(q,uHaz.rgb,1.-exp(-max(vz-180.,0.)*uHaz.a*.00033));o=vec4(q,-vz);return;} // 空中的鳥、沙灘上的螃蟹
@@ -93,7 +97,7 @@ void main(){
 }`;
 
 /* 最後的合成：每一格判斷是天空、海面（從上看或從下看）、還是水裡 */
-const FS_COMP = `layout(location=0) out vec4 o;layout(location=1) out vec4 oX;uniform sampler2D uA,uB,uC,uD,uE,uF,uG;uniform float uHasAir,uFk;${GLSL}${GLSL_M}
+const FS_COMP = `layout(location=0) out vec4 o;layout(location=1) out vec4 oX;uniform sampler2D uA,uB,uC,uD,uE,uF,uG,uP;uniform float uHasAir,uFk,uPk;uniform vec4 uPo;${GLSL}${GLSL_M}
 /* oX 留給細格子畫的小生物：折射的位移、後面的東西透得過來多少（負的是直接蓋上去）、是不是在水裡看 */
 /* uA 水下成色、uB 水上顏色、uC 水上附加、uD 水上深度、uE 倒影顏色、uF 倒影深度 */
 float ripH(vec2 p){return texture(uRip,mapUV(p)).r;}
@@ -192,7 +196,7 @@ void main(){
   }
   // 玻璃上的水線：一道亮邊，下面接一條暗帶
   if(uGl.w<.02){float hh=waves(G.xz)*.9,dl=(G.y-hh)*uCam.w/tg;if(abs(dl)<1.1){col=mix(col,mix(uWat[0].rgb,vec3(1.),.62)*(uAmb.rgb*uAmb.a*1.3+uSunC.rgb*uSun.w*.8),.86);if(uWatQ.z>.01)col+=vec3(.05,.5,1.)*uWatQ.z;}else if(dl<0.&&dl>-5.)col=mix(col,uWat[0].rgb*.62*(uAmb.a+uSun.w),.34*(1.+dl/5.));}
-  if(uFk>1.&&!wet){for(int i=0;i<5;i++){vec2 e=i==0?vec2(0.):vec2((i&1)>0?.34:-.34,i>2?.34:-.34);float z=texelFetch(uG,ivec2((fc+e)*uFk),0).a;if(z<0.)dist=min(dist,-z);}} // 森林的沙地要知道這裡站著一隻鳥，才不會蓋掉牠
+  if((uFk>1.||uPk>=1.)&&!wet){for(int i=0;i<5;i++){vec2 e=i==0?vec2(0.):vec2((i&1)>0?.34:-.34,i>2?.34:-.34);float z=uFk>1.?texelFetch(uG,ivec2((fc+e)*uFk),0).a:0.;if(z<0.)dist=min(dist,-z);if(uPk>=1.){ivec2 t=ivec2((fc+e)*uPk)-ivec2(uPo.xy);z=all(greaterThanEqual(t,ivec2(0)))&&all(lessThan(t,ivec2(uPo.zw)))?texelFetch(uP,t,0).a:0.;if(z<0.)dist=min(dist,-z);}}} // 森林的沙地要知道這裡站著一隻鳥或狗狗，才不會蓋掉牠
   o=vec4(col,dist);
 }`;
 
@@ -215,7 +219,7 @@ void main(){vec2 fc=gl_FragCoord.xy;vec4 c=texelFetch(uA,ivec2(fc),0);air=step(1
   float r0=coc(c.a),R=max(uFocus.z,uFocus.w);if(R<.3){o=c;return;}vec4 a=vec4(c.rgb,1.);
   for(int i=0;i<22;i++){float f=(float(i)+.5)/22.,q=sqrt(f)*R,t=float(i)*2.399963;vec4 s=texture(uA,(fc+vec2(cos(t),sin(t))*q)*uRes.zw);float rs=coc(s.a),k=s.a<c.a-8.?rs:min(rs,r0);float w=smoothstep(q-.8,q+.2,k);a+=vec4(s.rgb,1.)*w;}o=vec4(a.rgb/a.a,c.a);}`;
 const FS_FINAL = `in vec2 uv;out vec4 o;uniform sampler2D uA,uB,uC;uniform vec4 uView;uniform vec3 uLift,uGain;uniform vec4 uGrade;uniform vec4 uMisc;${GLSL}${Land.fine}
-void main(){vec2 q=gl_FragCoord.xy/uView.z+uView.xy;vec3 c=fineAt(q,texelFetch(uA,ivec2(floor(q)),0).rgb);vec2 b=q*uRes.zw;
+void main(){vec2 q=gl_FragCoord.xy/uView.z+uView.xy;vec4 s0=texelFetch(uA,ivec2(floor(q)),0);vec3 c=roundAt(q,fineAt(q,s0.rgb),s0.a);vec2 b=q*uRes.zw;
   c+=(texture(uB,b).rgb*.55+texture(uC,b).rgb*.65)*uMisc.x;c*=uGrade.x;c=c*uGain+uLift*(1.-c);
   float l=dot(c,vec3(.299,.587,.114));c=max(mix(vec3(l),c,uGrade.z),0.);c=mix(c,c*c*(3.-2.*c),uGrade.y*step(max(c.r,max(c.g,c.b)),1.));c=c/(1.+max(c-.74,0.)*.52);
   vec2 v=(uv-.5)*vec2(1.,.94);c*=1.-uGrade.w*smoothstep(.24,.84,length(v)*1.12);c+=(hash(gl_FragCoord.xy+uT.w*61.)-.5)/255.*1.5;o=vec4(c*uMisc.y,1.);}`;

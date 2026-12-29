@@ -15,7 +15,7 @@ const Input = {
     if (this.axis !== 'x') { const up = Cam.q > 0 || Cam.from >= 0 && e.clientY > this.ly, m = (e.clientY - this.ly) * (up ? 1.65 * TILT / innerHeight : k); Cam.mq += m; Cam.qv = clamp(lerp(Cam.qv, m / d * 1000, 0.4), -1100, 1100); } this.lx = e.clientX; this.ly = e.clientY; this.lt = n;
   },
   /* only：這一下只是把淡出的介面叫回來 */
-  up(e, only) { if (this.id !== e.pointerId) return; this.id = null; if (Cam.drag) { Cam.drag = false; if (performance.now() - this.lt > 90) Cam.v = Cam.qv = 0; } else if (e.type === 'pointerup') { Cam.userT = Math.max(Cam.userT, 14); if (!only) Mouse.click(); } if (e.pointerType === 'touch') setTimeout(() => { if (this.id === null) Mouse.on = false; }, 60); },
+  up(e, only) { if (this.id !== e.pointerId) return; this.id = null; if (Cam.drag) { Cam.drag = false; if (performance.now() - this.lt > 90) Cam.v = Cam.qv = 0; } else if (e.type === 'pointerup') { Cam.userT = Math.max(Cam.userT, 14); Mouse.shift = e.shiftKey; if (!only) Mouse.click(); } if (e.pointerType === 'touch') setTimeout(() => { if (this.id === null) Mouse.on = false; }, 60); },
   leave(e) { if (this.id === null && e.pointerType !== 'touch') Mouse.on = false; },
   wheel(dx, dy, shift, sw) { if (Villa.on) return sw.axis === 'x' ? Villa.drag(-dx * 0.4, 0) : Villa.drag(0, -clamp(dy, -260, 260) * 0.0011); if (sw.axis === 'x') { Cam.v = 0; Cam.touch(); Cam.release(); Cam.roll += dx * 0.5; } else { if (sw.fresh) Cam.begin(); Cam.release(); Cam.to((Cam.goal ?? Cam.q) - clamp(dy, -260, 260) * ((Cam.goal ?? Cam.q) > 0 ? 0.00115 * TILT : 0.8)); } },
   pan(k) { Cam.keys = k; }, lift(k, repeat) { if (!k) { Cam.qkeys = 0; return; } if (!repeat) Cam.halt = false; if (!Cam.halt) Cam.qkeys = k; },
@@ -28,7 +28,7 @@ const Input = {
 /* ── 蓋好整片海：在森林的載入畫面裡做完，之後走過去就不用再等 ── */
 function* build(ctx, half) {
   initGL(ctx, half); buildSharedTextures(); yield 0.02; buildPrograms(); yield 0.12; buildClouds(); yield 0.16; for (let i = 0; i < ASSETS.length; i++) { ASSETS[i](); yield lerp(0.16, 0.42, i / ASSETS.length); }
-  for (const k of buildTerrain()) yield lerp(0.42, 0.7, k); for (const k of buildProps()) yield lerp(0.7, 0.84, k); for (const k of buildLandmarks()) yield lerp(0.84, 0.88, k); Herd.init(); for (const k in Models) { Herd.add(Models[k], Models[k].capN); yield 0.92; } initTargets(); Fx.init(); gl.bindVertexArray(null); yield 1;
+  for (const k of buildTerrain()) yield lerp(0.42, 0.7, k); for (const k of buildProps()) yield lerp(0.7, 0.84, k); for (const k of buildLandmarks()) yield lerp(0.84, 0.88, k); Herd.init(); for (const k in Models) { Herd.add(Models[k], Models[k].capN); yield 0.92; } initTargets(); Fx.init(); Pet.init(); gl.bindVertexArray(null); yield 1;
 }
 function open(key) { Weather.auto = false; Weather.init(key); Prefs.apply(); aimCam(); aimFish(0); populate(); Gauge.init(); }
-return { CAM, Cam, World, Weather, WEATHERS, Sea, Mouse, Input, Render, RT, FX, PAD, Life, Director, Sound, Gauge, Tag, UI, Prefs, Villa, TILT, XL, XR, XG, homeX, diveFrom, aimCam, stepWorld, proj, build, open };
+return { CAM, Cam, World, Weather, WEATHERS, Sea, Mouse, Input, Render, RT, FX, PAD, Life, Director, Sound, Gauge, Tag, UI, Prefs, Villa, TILT, XL, XR, XG, homeX, diveFrom, aimCam, stepWorld, proj, build, open, Pet, Waves };

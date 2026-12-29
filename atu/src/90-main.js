@@ -1,0 +1,34 @@
+/* ───────── 操作與主迴圈 ───────── */
+const $ = (s) => document.querySelector(s), cv = $('#stage');
+/* 鏡頭位置：看臉、看側面、看全身、從上面看。焦點跟著身體走 */
+const CAMS = { face: { name: '正臉', yaw: 0.06, pitch: 0.17, dist: 92, at: () => vadd(POSM[BN.hd].p, qrot([0, 0, 0, 1], [0, -2.5, 3])) }, body: { name: '全身', yaw: 0.62, pitch: 0.16, dist: 175, at: () => bodyMid(-1) }, side: { name: '側面', yaw: 1.5, pitch: 0.07, dist: 175, at: () => bodyMid(0) }, back: { name: '背後', yaw: 2.6, pitch: 0.26, dist: 170, at: () => bodyMid(0) }, top: { name: '俯視', yaw: 0.5, pitch: 1.12, dist: 180, at: () => bodyMid(-3) } };
+const bodyMid = (dy) => { const a = POSM[BN.pel].p, b = POSM[BN.hd].p; return [(a[0] + b[0]) / 2, Math.max(13, (a[1] * 0.5 + b[1] * 0.5) * 0.82) + dy, (a[2] + b[2]) / 2]; };
+let camNow = 'face', zoom = 1; const shiftA = (a, b) => b + Math.round((a - b) / TAU) * TAU;
+function setCam(c) { camNow = c; zoom = 1; const C = CAMS[c]; VIEW.yaw = shiftA(VIEW.yaw, C.yaw); VIEW.to = { yaw: C.yaw, pitch: C.pitch }; sync(); }
+function camStep(dt) { const C = CAMS[camNow], k = dt >= 9 ? 1 : 1 - Math.exp(-dt * 4.5), V = VIEW, as = V.w / V.h, fit = camNow === 'face' ? Math.max(1, 0.78 / as) : Math.max(1, 1.12 / as); if (V.to) { V.yaw += (V.to.yaw - V.yaw) * k; V.pitch += (V.to.pitch - V.pitch) * k; if (Math.abs(V.to.yaw - V.yaw) + Math.abs(V.to.pitch - V.pitch) < 0.002) V.to = null; } V.dist += (C.dist * zoom * fit - V.dist) * k; V.tgt = vlerp(V.tgt, C.at(), dt >= 9 ? 1 : 1 - Math.exp(-dt * (camNow === 'face' ? 5 : 2.4))); const cp = Math.cos(V.pitch); ATU.cam = vadd(V.tgt, vmul([Math.sin(V.yaw) * cp, Math.sin(V.pitch), Math.cos(V.yaw) * cp], V.dist)); }
+/* 按鈕 */
+const GROUPS = { act: [Object.entries(ACT), () => ATU.act, setAct], mood: [Object.entries(MOOD), () => ATU.mood, setMood], cam: [Object.entries(CAMS), () => camNow, setCam], show: [[['fur', { name: '毛髮' }], ['skin', { name: '皮膚' }], ['bone', { name: '骨架' }]], () => VIEW.show, (v) => { VIEW.show = v; }] };
+function buildUI() { for (const g in GROUPS) { const box = $(`#${g}`), [L, , set] = GROUPS[g]; for (const [k, o] of L) { const b = document.createElement('button'); b.type = 'button'; b.textContent = o.name; b.dataset.k = k; b.onclick = () => { set(k); sync(); }; box.append(b); } } $('#near').onclick = () => { zoom = Math.max(0.45, zoom * 0.82); }; $('#far').onclick = () => { zoom = Math.min(2, zoom * 1.22); }; }
+function sync() { for (const g in GROUPS) { const v = GROUPS[g][1](); for (const b of $(`#${g}`).children) b.setAttribute('aria-pressed', b.dataset.k === v); } const s = ATU.act === 'sleep' ? '下巴貼著地板睡著了，偶爾睜開眼看你一下。' : ATU.act === 'side' ? '整個側躺下來，四隻腳伸直。' : ATU.act === 'run' ? '跑起來了，耳朵往後收。' : MOOD[ATU.mood].say; if ($('#say').textContent !== s) $('#say').textContent = s; }
+/* 滑鼠：左右拖曳時畫面跟著手走；往下拖或滾輪往上是俯視，反過來是平視；Ctrl＋滾輪或兩指縮放 */
+function input() {
+  const P = new Map(); let moved = 0, pinch = 0; const turn = (dx, dy) => { VIEW.to = null; VIEW.yaw -= dx * 0.0062; VIEW.pitch = clamp(VIEW.pitch + dy * 0.005, -0.12, 1.42); };
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; });
+  cv.addEventListener('pointermove', (e) => { const r = cv.getBoundingClientRect(); if (e.pointerType === 'mouse') ATU.mouse = [clamp((e.clientX - r.left) / r.width * 2 - 1, -1, 1), clamp(1 - (e.clientY - r.top) / r.height * 2, -1, 1)]; const o = P.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; P.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy); if (P.size === 1) { if (moved > 4) turn(dx, dy); } else { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom = clamp(zoom * pinch / d, 0.45, 2); pinch = d; } });
+  const up = (e) => { if (P.delete(e.pointerId) && P.size < 2) pinch = 0; if (e.type === 'pointerup' && moved < 5 && P.size === 0) touchAt(e.clientX, e.clientY); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => { ATU.mouse = [0, 0]; });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const d = e.deltaY * (e.deltaMode ? 18 : 1); if (e.ctrlKey) zoom = clamp(zoom * Math.exp(d * 0.008), 0.45, 2); else { VIEW.to = null; VIEW.pitch = clamp(VIEW.pitch - d * 0.0022, -0.12, 1.42); } }, { passive: false });
+}
+/* 點到牠的頭就摸摸頭 */
+function touchAt(x, y) { const r = cv.getBoundingClientRect(), M = GL.frame.uVP, h = at(BN.hd, HL(0, 2, 4)), w = M[3] * h[0] + M[7] * h[1] + M[11] * h[2] + M[15], X = (M[0] * h[0] + M[4] * h[1] + M[8] * h[2] + M[12]) / w, Y = (M[1] * h[0] + M[5] * h[1] + M[9] * h[2] + M[13]) / w, R = 8.5 * r.height / (2 * Math.tan(VIEW.fov / 2)) / w; if (Math.hypot(r.left + (X * 0.5 + 0.5) * r.width - x, r.top + (0.5 - Y * 0.5) * r.height - y) < R && ATU.act !== 'sleep') ATU.pet = 2.6; }
+function resize() { const r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2, Math.round(r.width * d)), h = Math.max(2, Math.round(r.height * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } VIEW.w = w; VIEW.h = h; }
+let last = 0, hand = false, slow = 0; const PERF = [];
+function tick(now) { requestAnimationFrame(tick); if (hand) return; const raw = (now - last) / 1000; last = now; const dt = clamp(raw, 0.001, 0.05); PERF.push(raw * 1000); if (PERF.length > 240) PERF.shift(); /* 跟不上時少畫一點毛，每根畫粗一點 */ if (raw < 0.2) { slow += ((raw > 0.021 ? 1 : 0) - slow) * 0.05; if (slow > 0.5 && VIEW.q > 0.4) { VIEW.q *= 0.86; slow = 0; } } step(dt); }
+function step(dt) { resize(); mindStep(dt); camStep(dt); drawFrame(); }
+async function start() {
+  const say = $('#load'), wait = () => new Promise((r) => setTimeout(r, 20)); try {
+    initGL(cv); initDraw(); buildUI(); sync(); await wait(); const M = new Mesh(); buildBody(M); await wait(); buildFace(M); buildEars(M); buildBits(M); await wait(); ATU.hairs = growFur(M, 1); await wait(); uploadMesh(M); uploadBall(); GL.long = uploadFur(FUR.long); GL.short = uploadFur(FUR.short); FUR.long = FUR.short = null; input(); mindStep(0.016); resize(); VIEW.yaw = CAMS.face.yaw; VIEW.pitch = CAMS.face.pitch; for (let i = 0; i < 90; i++) mindStep(0.016); camStep(9); say.remove(); last = performance.now(); requestAnimationFrame(tick);
+  } catch (e) { say.textContent = e.message; throw e; }
+}
+/* 檢查用：固定時間往前走幾格再拍照 */
+window.atu = { state: ATU, view: VIEW, perf: PERF, act: (a) => { setAct(a); sync(); }, mood: (m) => { setMood(m); sync(); }, cam: setCam, show: (s) => { VIEW.show = s; sync(); }, zoom: (z) => { zoom = z; }, hold: (n = 60, dt = 1 / 60) => { hand = true; for (let i = 0; i < n; i++) { resize(); mindStep(dt); camStep(dt); } camStep(9); for (let i = 0; i < (n > 30 ? 60 : 0); i++) mindStep(dt); camStep(9); drawFrame(); return gl.getError(); }, free: () => { hand = false; last = performance.now(); } };
+start();
